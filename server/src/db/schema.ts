@@ -26,6 +26,7 @@ export async function initSchema(db: Db): Promise<void> {
     `CREATE TABLE IF NOT EXISTS trips (
       id SERIAL PRIMARY KEY,
       jastiper_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL DEFAULT '',
       fulfillment_mode TEXT NOT NULL DEFAULT 'po_handcarry' CHECK (fulfillment_mode IN ('po_handcarry', 'ready_indo')),
       origin_city TEXT NOT NULL,
       destination_country TEXT NOT NULL,
@@ -48,6 +49,7 @@ export async function initSchema(db: Db): Promise<void> {
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed', 'in_transit', 'completed')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE trips ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''`,
     `CREATE TABLE IF NOT EXISTS trip_catalog_items (
       id SERIAL PRIMARY KEY,
       trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,

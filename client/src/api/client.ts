@@ -55,12 +55,27 @@ export const api = {
   me: () => apiFetch<{ user: User; escrowHeldIdr: number }>('/api/auth/me'),
 
   // Trips
-  listTrips: (params: { mode?: string; country?: string; search?: string; mine?: boolean } = {}) => {
+  listTrips: (
+    params: {
+      mode?: string;
+      country?: string;
+      search?: string;
+      mine?: boolean;
+      category?: string;
+      verifiedOnly?: boolean;
+      hasCatalog?: boolean;
+      sort?: string;
+    } = {},
+  ) => {
     const qs = new URLSearchParams();
     if (params.mode && params.mode !== 'all') qs.set('mode', params.mode);
     if (params.country && params.country !== 'all') qs.set('country', params.country);
     if (params.search) qs.set('search', params.search);
     if (params.mine) qs.set('mine', 'true');
+    if (params.category && params.category !== 'all') qs.set('category', params.category);
+    if (params.verifiedOnly) qs.set('verifiedOnly', 'true');
+    if (params.hasCatalog) qs.set('hasCatalog', 'true');
+    if (params.sort && params.sort !== 'close_po') qs.set('sort', params.sort);
     const q = qs.toString();
     return apiFetch<{ trips: Trip[] }>(`/api/trips${q ? `?${q}` : ''}`);
   },
@@ -103,10 +118,23 @@ export const api = {
     ),
 
   // Custom Requests
-  listRequests: (params: { mode?: string; country?: string } = {}) => {
+  listRequests: (
+    params: {
+      mode?: string;
+      country?: string;
+      search?: string;
+      status?: string;
+      offerFilter?: string;
+      sort?: string;
+    } = {},
+  ) => {
     const qs = new URLSearchParams();
     if (params.mode && params.mode !== 'all') qs.set('mode', params.mode);
     if (params.country && params.country !== 'all') qs.set('country', params.country);
+    if (params.search) qs.set('search', params.search);
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.offerFilter && params.offerFilter !== 'all') qs.set('offerFilter', params.offerFilter);
+    if (params.sort && params.sort !== 'most_ikut') qs.set('sort', params.sort);
     const q = qs.toString();
     return apiFetch<{ requests: CustomRequest[] }>(`/api/requests${q ? `?${q}` : ''}`);
   },

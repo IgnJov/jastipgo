@@ -39,15 +39,22 @@ export async function serializeTrip(db: Db, row: Record<string, unknown>) {
   const totalKg = Number(row.baggage_total_kg);
   const usedKg = Number(row.baggage_used_kg);
 
+  const mode = row.fulfillment_mode as FulfillmentMode;
+  const fallbackTitle =
+    mode === 'ready_indo'
+      ? `Ready Indo ${String(row.destination_city)}`
+      : `PO Handcarry ${String(row.destination_city)}, ${String(row.destination_country)}`;
+
   return {
     id: Number(row.id),
     jastiperId: Number(row.jastiper_id),
+    title: String(row.title || '').trim() || fallbackTitle,
     jastiperName: String(row.jastiper_name || ''),
     jastiperCity: String(row.jastiper_city || ''),
     jastiperVerified: Boolean(row.jastiper_verified),
     jastiperRating: Number(row.jastiper_rating ?? 4.9),
     jastiperCompletedTrips: Number(row.jastiper_completed_trips ?? 0),
-    fulfillmentMode: row.fulfillment_mode as FulfillmentMode,
+    fulfillmentMode: mode,
     originCity: String(row.origin_city),
     destinationCountry: String(row.destination_country),
     destinationCity: String(row.destination_city),
@@ -87,7 +94,8 @@ export function createTripsRouter(db: Db): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
-    const { mode, country, search, status, mine } = req.query as Record<string, string | undefined>;
+    const { mode, country, search, status, mine, category, verifiedOnly, hasCatalog, sort } =
+      req.query as Record<string, string | undefined>;
     const authedReq = req as AuthedRequest;
 
     const conditions: string[] = [];
@@ -108,6 +116,9 @@ export function createTripsRouter(db: Db): Router {
     }
     if (mine === 'true' && authedReq.user) {
       conditions.push(`t.jastiper_id = ${addParam(authedReq.user.id)}`);
+    }
+    if (verifiedOnly === 'true') {
+      conditions.push(`u.verified = 1`);
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -130,6 +141,7 @@ export function createTripsRouter(db: Db): Router {
       const q = search.trim().toLowerCase();
       trips = trips.filter(
         (t) =>
+          t.title.toLowerCase().includes(q) ||
           t.destinationCity.toLowerCase().includes(q) ||
           t.destinationCountry.toLowerCase().includes(q) ||
           t.originCity.toLowerCase().includes(q) ||
@@ -138,6 +150,35 @@ export function createTripsRouter(db: Db): Router {
           t.jastiperName.toLowerCase().includes(q) ||
           t.catalogItems.some((c) => c.title.toLowerCase().includes(q)),
       );
+    }
+
+    if (category && category !== 'all') {
+      const cat = category.trim().toLowerCase();
+      trips = trips.filter(
+        (t) =>
+          t.acceptedCategories.toLowerCase().includes(cat) ||
+          t.catalogItems.some((c) => c.category.toLowerCase().includes(cat)),
+      );
+    }
+
+    if (hasCatalog === 'true') {
+      trips = trips.filter((t) => t.catalogItems.length > 0);
+    }
+
+    const openFirst = (a: { status: string }, b: { status: string }) =>
+      (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1);
+
+    if (sort === 'lowest_fee') {
+      trips.sort((a, b) => openFirst(a, b) || a.feeValue - b.feeValue);
+    } else if (sort === 'highest_rating') {
+      trips.sort(
+        (a, b) =>
+          openFirst(a, b) ||
+          b.jastiperRating - a.jastiperRating ||
+          b.jastiperCompletedTrips - a.jastiperCompletedTrips,
+      );
+    } else if (sort === 'most_baggage') {
+      trips.sort((a, b) => openFirst(a, b) || b.baggageRemainingKg - a.baggageRemainingKg);
     }
 
     res.json({ trips });
@@ -171,6 +212,12 @@ export function createTripsRouter(db: Db): Router {
     const body = req.body ?? {};
     const fulfillmentMode: FulfillmentMode =
       body.fulfillmentMode === 'ready_indo' ? 'ready_indo' : 'po_handcarry';
+
+    const title = String(body.title || '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Judul PO / Etalase wajib diisi.' });
+      return;
+    }
 
     const originCity = String(body.originCity || user.city || 'Jakarta').trim();
     const destinationCountry =
@@ -217,14 +264,15 @@ export function createTripsRouter(db: Db): Router {
 
     const inserted = await db.query<{ id: number }>(
       `INSERT INTO trips (
-        jastiper_id, fulfillment_mode, origin_city, destination_country, destination_city,
+        jastiper_id, title, fulfillment_mode, origin_city, destination_country, destination_city,
         airport_code, departure_date, close_po_date, return_date, est_ship_date,
         currency_code, exchange_rate_idr, fee_type, fee_value,
         baggage_total_kg, baggage_used_kg, supported_couriers, accepted_categories, notes, cover_image
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,0,$16,$17,$18,$19)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18,$19,$20)
       RETURNING id`,
       [
         user.id,
+        title,
         fulfillmentMode,
         originCity,
         destinationCountry,
@@ -338,6 +386,13 @@ export function createTripsRouter(db: Db): Router {
       }
     }
 
+    const nextTitle =
+      body.title !== undefined ? String(body.title ?? '').trim() : String(existing.title || '');
+    if (body.title !== undefined && !nextTitle) {
+      res.status(400).json({ error: 'Judul PO / Etalase tidak boleh kosong.' });
+      return;
+    }
+
     const nextStatus = ['open', 'closed', 'in_transit', 'completed'].includes(body.status)
       ? String(body.status)
       : String(existing.status);
@@ -421,26 +476,28 @@ export function createTripsRouter(db: Db): Router {
 
     await db.query(
       `UPDATE trips
-       SET status = $1,
-           baggage_total_kg = $2,
-           origin_city = $3,
-           destination_country = $4,
-           destination_city = $5,
-           airport_code = $6,
-           departure_date = $7,
-           close_po_date = $8,
-           return_date = $9,
-           est_ship_date = $10,
-           currency_code = $11,
-           exchange_rate_idr = $12,
-           fee_type = $13,
-           fee_value = $14,
-           supported_couriers = $15,
-           accepted_categories = $16,
-           notes = $17,
-           cover_image = $18
-       WHERE id = $19`,
+       SET title = $1,
+           status = $2,
+           baggage_total_kg = $3,
+           origin_city = $4,
+           destination_country = $5,
+           destination_city = $6,
+           airport_code = $7,
+           departure_date = $8,
+           close_po_date = $9,
+           return_date = $10,
+           est_ship_date = $11,
+           currency_code = $12,
+           exchange_rate_idr = $13,
+           fee_type = $14,
+           fee_value = $15,
+           supported_couriers = $16,
+           accepted_categories = $17,
+           notes = $18,
+           cover_image = $19
+       WHERE id = $20`,
       [
+        nextTitle,
         nextStatus,
         nextQuota,
         nextOriginCity,

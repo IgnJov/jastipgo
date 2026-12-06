@@ -68,7 +68,10 @@ export function createRequestsRouter(db: Db): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
-    const { mode, country } = req.query as Record<string, string | undefined>;
+    const { mode, country, search, status, offerFilter, sort } = req.query as Record<
+      string,
+      string | undefined
+    >;
     const conditions: string[] = [];
     const params: string[] = [];
 
@@ -79,6 +82,10 @@ export function createRequestsRouter(db: Db): Router {
     if (country && country !== 'all') {
       params.push(country);
       conditions.push(`LOWER(r.target_country) = LOWER($${params.length})`);
+    }
+    if (status && status !== 'all') {
+      params.push(status);
+      conditions.push(`r.status = $${params.length}`);
     }
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -91,7 +98,34 @@ export function createRequestsRouter(db: Db): Router {
       params,
     );
 
-    const requests = await Promise.all(result.rows.map((row) => serializeRequest(db, row)));
+    let requests = await Promise.all(result.rows.map((row) => serializeRequest(db, row)));
+
+    if (search && search.trim()) {
+      const q = search.trim().toLowerCase();
+      requests = requests.filter(
+        (r) =>
+          r.title.toLowerCase().includes(q) ||
+          r.targetCountry.toLowerCase().includes(q) ||
+          r.notes.toLowerCase().includes(q) ||
+          r.clientName.toLowerCase().includes(q),
+      );
+    }
+
+    if (offerFilter === 'has_offers') {
+      requests = requests.filter((r) => r.offers.length > 0);
+    } else if (offerFilter === 'no_offers') {
+      requests = requests.filter((r) => r.offers.length === 0);
+    }
+
+    const openFirst = (a: { status: string }, b: { status: string }) =>
+      (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1);
+
+    if (sort === 'highest_fee') {
+      requests.sort((a, b) => openFirst(a, b) || b.offeredFeeIdr - a.offeredFeeIdr);
+    } else if (sort === 'newest') {
+      requests.sort((a, b) => openFirst(a, b) || b.id - a.id);
+    }
+
     res.json({ requests });
   });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Package, Plane, Search } from 'lucide-react';
+import { Package, Plane, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { api } from '../api/client';
 import type { Trip, User } from '../types';
 import { TripCard } from '../components/TripCard';
@@ -13,20 +13,40 @@ interface ExplorePageProps {
 }
 
 const COUNTRIES = ['all', 'Jepang', 'Korea Selatan', 'Singapura', 'Thailand', 'Indonesia'];
+const CATEGORIES = ['all', 'Snacks', 'Skincare', 'Fashion', 'Elektronik', 'Ready Stock', 'Umum'];
 
 export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePageProps) {
   const [mode, setMode] = useState<'all' | 'po_handcarry' | 'ready_indo'>('all');
   const [country, setCountry] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<string>('all');
+  const [sort, setSort] = useState<string>('close_po');
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [hasCatalog, setHasCatalog] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
+
+  const activeAdvancedCount =
+    (category !== 'all' ? 1 : 0) +
+    (sort !== 'close_po' ? 1 : 0) +
+    (verifiedOnly ? 1 : 0) +
+    (hasCatalog ? 1 : 0);
+
+  const resetAdvancedFilters = () => {
+    setCategory('all');
+    setSort('close_po');
+    setVerifiedOnly(false);
+    setHasCatalog(false);
+  };
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     api
-      .listTrips({ mode, country, search })
+      .listTrips({ mode, country, search, category, verifiedOnly, hasCatalog, sort })
       .then((res) => {
         if (!cancelled) setTrips(res.trips);
       })
@@ -39,7 +59,7 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
     return () => {
       cancelled = true;
     };
-  }, [mode, country, search]);
+  }, [mode, country, search, category, verifiedOnly, hasCatalog, sort]);
 
   return (
     <div>
@@ -107,13 +127,80 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
           <input
             type="search"
             className="search-input"
-            aria-label="Cari kota, produk, atau Jastiper"
-            placeholder="Cari Tokyo, matcha, bolen..."
+            aria-label="Cari judul PO, kota, produk, atau Jastiper"
+            placeholder="Cari judul PO, kota, matcha..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+
+        <button
+          type="button"
+          className={`btn btn-outline btn-sm filter-toggle-btn ${showAdvanced || activeAdvancedCount > 0 ? 'active' : ''}`}
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <SlidersHorizontal size={15} />
+          Filter Lanjutan
+          {activeAdvancedCount > 0 && <span className="filter-count-badge">{activeAdvancedCount}</span>}
+        </button>
       </div>
+
+      {showAdvanced && (
+        <div className="advanced-filter-panel" aria-label="Panel filter lanjutan Jelajah">
+          <div className="advanced-filter-grid">
+            <div className="field">
+              <label htmlFor="explore-category">Kategori</label>
+              <select
+                id="explore-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'all' ? 'Semua Kategori' : c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="explore-sort">Urutkan</label>
+              <select id="explore-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option value="close_po">Close PO Terdekat</option>
+                <option value="lowest_fee">Fee Termurah</option>
+                <option value="highest_rating">Rating Tertinggi</option>
+                <option value="most_baggage">Sisa Bagasi Terbanyak</option>
+              </select>
+            </div>
+
+            <label className="filter-checkbox">
+              <input
+                type="checkbox"
+                checked={verifiedOnly}
+                onChange={(e) => setVerifiedOnly(e.target.checked)}
+              />
+              <span>Jastiper Verified saja</span>
+            </label>
+
+            <label className="filter-checkbox">
+              <input
+                type="checkbox"
+                checked={hasCatalog}
+                onChange={(e) => setHasCatalog(e.target.checked)}
+              />
+              <span>Punya Etalase Produk saja</span>
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={resetAdvancedFilters}>
+              <RotateCcw size={14} />
+              Reset Filter
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Option A Asymmetric Two-Column Layout */}
       <div className="explore-layout">

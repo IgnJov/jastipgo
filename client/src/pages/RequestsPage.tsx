@@ -5,8 +5,11 @@ import {
   Package,
   Plane,
   Plus,
+  RotateCcw,
+  Search,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -28,9 +31,29 @@ export function RequestsPage({
 }: RequestsPageProps) {
   const [requests, setRequests] = useState<CustomRequest[]>([]);
   const [modeFilter, setModeFilter] = useState<'all' | FulfillmentMode>('all');
+  const [search, setSearch] = useState('');
+  const [countryFilter, setCountryFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [offerFilter, setOfferFilter] = useState('all');
+  const [sort, setSort] = useState('most_ikut');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [offerTarget, setOfferTarget] = useState<CustomRequest | null>(null);
+
+  const activeAdvancedCount =
+    (countryFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0) +
+    (offerFilter !== 'all' ? 1 : 0) +
+    (sort !== 'most_ikut' ? 1 : 0);
+
+  const resetAdvancedFilters = () => {
+    setCountryFilter('all');
+    setStatusFilter('all');
+    setOfferFilter('all');
+    setSort('most_ikut');
+  };
 
   // Create request form
   const [reqMode, setReqMode] = useState<FulfillmentMode>('po_handcarry');
@@ -52,16 +75,47 @@ export function RequestsPage({
   const loadRequests = async () => {
     setLoading(true);
     try {
-      const res = await api.listRequests({ mode: modeFilter });
+      const res = await api.listRequests({
+        mode: modeFilter,
+        country: countryFilter,
+        search,
+        status: statusFilter,
+        offerFilter,
+        sort,
+      });
       setRequests(res.requests);
+    } catch {
+      setRequests([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadRequests();
-  }, [modeFilter]);
+    let cancelled = false;
+    setLoading(true);
+    api
+      .listRequests({
+        mode: modeFilter,
+        country: countryFilter,
+        search,
+        status: statusFilter,
+        offerFilter,
+        sort,
+      })
+      .then((res) => {
+        if (!cancelled) setRequests(res.requests);
+      })
+      .catch(() => {
+        if (!cancelled) setRequests([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [modeFilter, countryFilter, search, statusFilter, offerFilter, sort]);
 
   const handleIkutTitip = async (requestId: number) => {
     if (!user) {
@@ -205,11 +259,109 @@ export function RequestsPage({
             Ready Indo
           </button>
         </div>
+
+        <span className="filter-divider" aria-hidden="true" />
+
+        <div className="search-input-wrap">
+          <Search size={16} className="search-input-icon" />
+          <input
+            type="search"
+            className="search-input"
+            aria-label="Cari barang, negara, atau penitip"
+            placeholder="Cari barang, negara, atau penitip..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <button
+          type="button"
+          className={`btn btn-outline btn-sm filter-toggle-btn ${showAdvanced || activeAdvancedCount > 0 ? 'active' : ''}`}
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+        >
+          <SlidersHorizontal size={15} />
+          Filter Lanjutan
+          {activeAdvancedCount > 0 && <span className="filter-count-badge">{activeAdvancedCount}</span>}
+        </button>
       </div>
+
+      {showAdvanced && (
+        <div className="advanced-filter-panel" aria-label="Panel filter lanjutan Titip Barang">
+          <div className="advanced-filter-grid">
+            <div className="field">
+              <label htmlFor="req-filter-country">Negara / Wilayah</label>
+              <select
+                id="req-filter-country"
+                value={countryFilter}
+                onChange={(e) => setCountryFilter(e.target.value)}
+              >
+                <option value="all">Semua Wilayah</option>
+                <option value="Jepang">Jepang</option>
+                <option value="Korea Selatan">Korea Selatan</option>
+                <option value="Singapura">Singapura</option>
+                <option value="Thailand">Thailand</option>
+                <option value="Indonesia">Indonesia (Lokal)</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="req-filter-status">Status Permintaan</label>
+              <select
+                id="req-filter-status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="all">Semua Status</option>
+                <option value="open">Open</option>
+                <option value="matched">Matched</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="req-filter-offers">Status Penawaran</label>
+              <select
+                id="req-filter-offers"
+                value={offerFilter}
+                onChange={(e) => setOfferFilter(e.target.value)}
+              >
+                <option value="all">Semua</option>
+                <option value="no_offers">Belum Ada Penawaran</option>
+                <option value="has_offers">Sudah Ada Penawaran</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="req-filter-sort">Urutkan</label>
+              <select
+                id="req-filter-sort"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+              >
+                <option value="most_ikut">Ikut Titip Terbanyak</option>
+                <option value="highest_fee">Fee Tertinggi</option>
+                <option value="newest">Terbaru</option>
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={resetAdvancedFilters}>
+              <RotateCcw size={14} />
+              Reset Filter
+            </button>
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div className="surface-panel" style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
           Memuat papan Titip Barang...
+        </div>
+      ) : requests.length === 0 ? (
+        <div className="empty-state">
+          <strong>Belum ada permintaan Titip Barang yang cocok</strong>
+          <span>Coba ubah kata kunci atau filter lanjutan Anda.</span>
         </div>
       ) : (
         <div className="requests-grid">

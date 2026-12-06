@@ -64,6 +64,7 @@ export function JastiperStudioPage({
   const [error, setError] = useState('');
 
   // Create Trip / Ready Indo Listing form state
+  const [tripTitle, setTripTitle] = useState('');
   const [mode, setMode] = useState<FulfillmentMode>('po_handcarry');
   const [originCity, setOriginCity] = useState('Jakarta Selatan');
   const [destinationCountry, setDestinationCountry] = useState('Jepang');
@@ -139,8 +140,13 @@ export function JastiperStudioPage({
 
   const createListing = async (openCatalogAfter: boolean) => {
     setError('');
+    if (!tripTitle.trim()) {
+      setError('Judul PO / Etalase wajib diisi.');
+      return;
+    }
     try {
       const { trip: createdTrip } = await api.createTrip({
+        title: tripTitle.trim(),
         fulfillmentMode: mode,
         originCity,
         destinationCountry: mode === 'ready_indo' ? 'Indonesia' : destinationCountry,
@@ -173,6 +179,7 @@ export function JastiperStudioPage({
           : [],
       });
       setShowCreateTrip(false);
+      setTripTitle('');
       setFirstItemTitle('');
       setNotes('');
       onNotify(
@@ -335,12 +342,14 @@ export function JastiperStudioPage({
                           </span>
                         </div>
                         <h3 style={{ fontSize: '1.1rem' }}>
-                          {isReadyIndo
-                            ? `Ready Indo · ${trip.destinationCity}`
-                            : `${trip.destinationCity}, ${trip.destinationCountry}`}
+                          {trip.title ||
+                            (isReadyIndo
+                              ? `Ready Indo · ${trip.destinationCity}`
+                              : `${trip.destinationCity}, ${trip.destinationCountry}`)}
                         </h3>
                         <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                          Asal: {trip.originCity} · {formatFeeLabel(trip.feeType, trip.feeValue)}
+                          {isReadyIndo ? `Kota: ${trip.originCity}` : `${trip.destinationCity}, ${trip.destinationCountry} · Asal ${trip.originCity}`} ·{' '}
+                          {formatFeeLabel(trip.feeType, trip.feeValue)}
                         </p>
                       </div>
 
@@ -665,6 +674,21 @@ export function JastiperStudioPage({
               </div>
 
               <div className="form-grid">
+                <div className="field field-full">
+                  <label htmlFor="trip-title-input">Judul PO / Etalase</label>
+                  <input
+                    id="trip-title-input"
+                    required
+                    value={tripTitle}
+                    onChange={(e) => setTripTitle(e.target.value)}
+                    placeholder={
+                      mode === 'ready_indo'
+                        ? 'Contoh: Ready Indo Bolen & Cokelat Bandung'
+                        : 'Contoh: PO Tokyo Ginza, Sneakers & Matcha Uji'
+                    }
+                  />
+                </div>
+
                 <div className="field">
                   <label htmlFor="trip-origin">
                     {mode === 'ready_indo' ? 'Kota Pengiriman Lokal' : 'Kota Kepulangan (Indonesia)'}

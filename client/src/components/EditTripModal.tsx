@@ -13,6 +13,7 @@ interface EditTripModalProps {
 export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
 
+  const [title, setTitle] = useState(trip.title);
   const [status, setStatus] = useState<TripStatus>(trip.status);
   const [originCity, setOriginCity] = useState(trip.originCity);
   const [destinationCountry, setDestinationCountry] = useState(trip.destinationCountry);
@@ -39,6 +40,7 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
     setSaving(true);
     try {
       const { trip: updated } = await api.updateTrip(trip.id, {
+        title: title.trim(),
         status,
         originCity,
         destinationCountry: isReadyIndo ? 'Indonesia' : destinationCountry,
@@ -92,6 +94,17 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="form-grid">
+            <div className="field field-full">
+              <label htmlFor="edit-trip-title-input">Judul PO / Etalase</label>
+              <input
+                id="edit-trip-title-input"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Contoh: PO Tokyo Ginza & Matcha Uji"
+              />
+            </div>
+
             <div className="field">
               <label htmlFor="edit-trip-status">Status Listing</label>
               <select

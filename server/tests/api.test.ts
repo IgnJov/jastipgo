@@ -83,6 +83,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${token}`)
       .send({
+        title: 'PO Handcarry Test',
         fulfillmentMode: 'po_handcarry',
         originCity: 'Jakarta (CGK)',
         destinationCountry: 'Jepang',
@@ -118,6 +119,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${token}`)
       .send({
+        title: 'Ready Indo Test',
         fulfillmentMode: 'ready_indo',
         originCity: 'Jakarta Selatan',
         destinationCountry: 'Indonesia',
@@ -177,6 +179,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${jastiper.body.token}`)
       .send({
+        title: 'PO Handcarry Test',
         fulfillmentMode: 'po_handcarry',
         originCity: 'Jakarta (CGK)',
         destinationCountry: 'Jepang',
@@ -303,6 +306,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${jastiper.body.token}`)
       .send({
+        title: 'Ready Indo Test',
         fulfillmentMode: 'ready_indo',
         originCity: 'Bandung',
         destinationCountry: 'Indonesia',
@@ -438,6 +442,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${owner.body.token}`)
       .send({
+        title: 'PO Handcarry Test',
         fulfillmentMode: 'po_handcarry',
         originCity: 'Jakarta Selatan',
         destinationCountry: 'Jepang',
@@ -594,6 +599,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${owner.body.token}`)
       .send({
+        title: 'Ready Indo Test',
         fulfillmentMode: 'ready_indo',
         originCity: 'Bandung',
         notes: 'Temp Ready Indo',
@@ -628,6 +634,7 @@ describe('JastipGo Full-Stack API Integration', () => {
       .post('/api/trips')
       .set('Authorization', `Bearer ${jastiper.body.token}`)
       .send({
+        title: 'PO Handcarry Test',
         fulfillmentMode: 'po_handcarry',
         originCity: 'Jakarta',
         destinationCountry: 'Jepang',
@@ -843,5 +850,138 @@ describe('JastipGo Full-Stack API Integration', () => {
       .set('Authorization', `Bearer ${client.body.token}`)
       .send({ decision: 'accept' });
     expect(acceptStale.status).toBe(400);
+  });
+
+  it('requires PO title on creation, supports searching by title, and filters/sorts Jelajah and Titip Barang', async () => {
+    const jastiper = await registerUser({
+      name: 'Budi Filter',
+      email: 'budi-filter@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+    const client = await registerUser({
+      name: 'Siti Filter',
+      email: 'siti-filter@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Bandung',
+    });
+
+    // Missing title MUST return 400
+    const missingTitle = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+      });
+    expect(missingTitle.status).toBe(400);
+
+    // Create two trips with distinct titles, categories, fees, and catalog presence
+    const t1 = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Sneakers & Matcha Ginza',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-25',
+        feeType: 'flat',
+        feeValue: 90000,
+        baggageTotalKg: 10,
+        acceptedCategories: 'Fashion, Snacks',
+        catalogItems: [{ title: 'Uji Matcha', category: 'Snacks', foreignPrice: 2000 }],
+      });
+    expect(t1.status).toBe(201);
+    expect(t1.body.trip.title).toBe('PO Sneakers & Matcha Ginza');
+
+    const t2 = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Skincare Olive Young',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Korea Selatan',
+        destinationCity: 'Seoul',
+        airportCode: 'ICN',
+        closePoDate: '2026-12-22',
+        feeType: 'flat',
+        feeValue: 40000,
+        baggageTotalKg: 25,
+        acceptedCategories: 'Skincare',
+      });
+    expect(t2.status).toBe(201);
+
+    // Search by PO title
+    const searchTitle = await request(app).get('/api/trips?search=Sneakers');
+    expect(searchTitle.status).toBe(200);
+    expect(searchTitle.body.trips).toHaveLength(1);
+    expect(searchTitle.body.trips[0].title).toBe('PO Sneakers & Matcha Ginza');
+
+    // Filter by category & hasCatalog & sort=lowest_fee
+    const catRes = await request(app).get('/api/trips?category=Skincare');
+    expect(catRes.body.trips).toHaveLength(1);
+    expect(catRes.body.trips[0].id).toBe(t2.body.trip.id);
+
+    const catalogOnly = await request(app).get('/api/trips?hasCatalog=true');
+    expect(catalogOnly.body.trips).toHaveLength(1);
+    expect(catalogOnly.body.trips[0].id).toBe(t1.body.trip.id);
+
+    const sortLowestFee = await request(app).get('/api/trips?sort=lowest_fee');
+    expect(sortLowestFee.body.trips[0].id).toBe(t2.body.trip.id);
+
+    // Custom requests: create 2 requests and test search, country, offerFilter, sort
+    const r1 = await request(app)
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        title: 'Sepatu Onitsuka Mexico',
+        targetCountry: 'Jepang',
+        currencyCode: 'JPY',
+        estForeignPrice: 15000,
+        offeredFeeIdr: 80000,
+        notes: 'Size 42',
+      });
+    const r2 = await request(app)
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        title: 'Serum Torriden',
+        targetCountry: 'Korea Selatan',
+        currencyCode: 'KRW',
+        estForeignPrice: 24000,
+        offeredFeeIdr: 120000,
+        notes: 'Olive Young',
+      });
+
+    // Jastiper sends offer on r1
+    await request(app)
+      .post(`/api/requests/${r1.body.request.id}/offers`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ quotedRateIdr: 110, quotedFeeIdr: 80000, estReturnDate: '2026-12-24' });
+
+    const reqSearch = await request(app).get('/api/requests?search=Torriden');
+    expect(reqSearch.body.requests).toHaveLength(1);
+    expect(reqSearch.body.requests[0].id).toBe(r2.body.request.id);
+
+    const reqNoOffers = await request(app).get('/api/requests?offerFilter=no_offers');
+    expect(reqNoOffers.body.requests).toHaveLength(1);
+    expect(reqNoOffers.body.requests[0].id).toBe(r2.body.request.id);
+
+    const reqHasOffers = await request(app).get('/api/requests?offerFilter=has_offers');
+    expect(reqHasOffers.body.requests).toHaveLength(1);
+    expect(reqHasOffers.body.requests[0].id).toBe(r1.body.request.id);
+
+    const reqSortFee = await request(app).get('/api/requests?sort=highest_fee');
+    expect(reqSortFee.body.requests[0].id).toBe(r2.body.request.id);
   });
 });

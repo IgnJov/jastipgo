@@ -21,6 +21,7 @@ const jastiperUser: User = {
 const sampleTrip: Trip = {
   id: 10,
   jastiperId: 2,
+  title: 'PO Tokyo Matcha & Snacks',
   jastiperName: 'Budi Santoso',
   jastiperCity: 'Jakarta Selatan',
   jastiperVerified: true,
@@ -90,7 +91,8 @@ describe('JastiperStudioPage & Catalog Management', () => {
     const listingsTab = screen.getByRole('button', { name: /Jastip & Etalase Saya \(1\)/i });
     fireEvent.click(listingsTab);
 
-    expect(screen.getByText('Tokyo, Jepang')).toBeInTheDocument();
+    expect(screen.getByText('PO Tokyo Matcha & Snacks')).toBeInTheDocument();
+    expect(screen.getByText(/Tokyo, Jepang/i)).toBeInTheDocument();
     expect(screen.getByText('2 item · 0 aktif')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Edit Jastip/i }));

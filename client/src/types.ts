@@ -44,6 +44,7 @@ export interface CatalogItem {
 export interface Trip {
   id: number;
   jastiperId: number;
+  title: string;
   jastiperName: string;
   jastiperCity: string;
   jastiperVerified: boolean;

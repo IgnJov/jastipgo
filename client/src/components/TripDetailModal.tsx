@@ -113,9 +113,10 @@ export function TripDetailModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <h2 id="trip-modal-title" style={{ fontSize: '1.35rem' }}>
-                {isReadyIndo
-                  ? `Ready Indo · ${trip.destinationCity}`
-                  : `PO Handcarry ${trip.destinationCity} (${trip.airportCode} → CGK)`}
+                {trip.title ||
+                  (isReadyIndo
+                    ? `Ready Indo · ${trip.destinationCity}`
+                    : `PO Handcarry ${trip.destinationCity} (${trip.airportCode} → CGK)`)}
               </h2>
               <span className="badge badge-teal">
                 {isReadyIndo ? <Package size={13} /> : <Plane size={13} />}

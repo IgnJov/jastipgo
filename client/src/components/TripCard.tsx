@@ -9,7 +9,7 @@ import {
   Truck,
 } from 'lucide-react';
 import type { Trip } from '../types';
-import { formatDateID, formatFeeLabel, formatIDR, getInitials } from '../utils/format';
+import { formatDateID, formatFeeLabel, formatForeign, formatIDR, getInitials } from '../utils/format';
 
 interface TripCardProps {
   trip: Trip;
@@ -23,6 +23,10 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
     trip.catalogItems.length > 0
       ? Math.min(...trip.catalogItems.map((i) => i.foreignPrice))
       : null;
+  const locationLabel =
+    isReadyIndo || trip.destinationCity === trip.destinationCountry
+      ? trip.destinationCity
+      : `${trip.destinationCity}, ${trip.destinationCountry}`;
 
   return (
     <article className="ticket-card">
@@ -31,11 +35,7 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
           <div className="ticket-top-row">
             <div className="route-block">
               <div className="route-city-line">
-                <h2 className="route-city-title">
-                  {isReadyIndo || trip.destinationCity === trip.destinationCountry
-                    ? trip.destinationCity
-                    : `${trip.destinationCity}, ${trip.destinationCountry}`}
-                </h2>
+                <h2 className="route-city-title">{trip.title || locationLabel}</h2>
                 {isReadyIndo ? (
                   <span className="badge badge-teal">
                     <Package size={13} />
@@ -61,12 +61,16 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
                   }}
                 >
                   <MapPin size={15} color="var(--brand-teal)" />
-                  <span>Kirim langsung dari {trip.originCity} · Tanpa Penerbangan</span>
+                  <span>
+                    {locationLabel} · Kirim dari {trip.originCity} · Tanpa Penerbangan
+                  </span>
                 </div>
               ) : (
                 <div className="route-codes" aria-label={`Rute penerbangan ${trip.airportCode} ke Indonesia`}>
+                  <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>{locationLabel}</span>
+                  <span style={{ color: 'var(--border-strong)' }}>·</span>
                   <span>{trip.airportCode || 'INTL'}</span>
-                  <ArrowRight size={17} />
+                  <ArrowRight size={16} />
                   <span>{trip.originCity.includes('SUB') ? 'SUB' : 'CGK'}</span>
                 </div>
               )}
@@ -75,12 +79,27 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
             {trip.coverImage && (
               <img
                 src={trip.coverImage}
-                alt={`Foto etalase ${trip.destinationCity}`}
+                alt={`Foto etalase ${trip.title || trip.destinationCity}`}
                 className="ticket-thumb"
                 loading="lazy"
               />
             )}
           </div>
+
+          {trip.catalogItems.length > 0 && (
+            <div className="catalog-preview-strip" aria-label="Produk di etalase">
+              <span className="catalog-preview-label">Etalase:</span>
+              {trip.catalogItems.slice(0, 3).map((item) => (
+                <span key={item.id} className="catalog-preview-pill">
+                  <span>{item.title}</span>
+                  <strong className="mono">{formatForeign(item.foreignPrice, trip.currencyCode)}</strong>
+                </span>
+              ))}
+              {trip.catalogItems.length > 3 && (
+                <span className="catalog-preview-more">+{trip.catalogItems.length - 3} lainnya</span>
+              )}
+            </div>
+          )}
 
           {isReadyIndo ? (
             <div className="ticket-metrics-grid">
