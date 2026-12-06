@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Briefcase,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Package,
   Pencil,
   Plane,
@@ -15,7 +17,15 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { CurrencyCode, FeeType, FulfillmentMode, Order, Trip, TripStatus, User } from '../types';
-import { CURRENCY_META, formatDateID, formatFeeLabel, formatIDR } from '../utils/format';
+import { CURRENCY_META, formatDateID, formatFeeLabel, formatIDR, getInitials } from '../utils/format';
+import {
+  classifyOrderFilter,
+  groupOrdersByJastipAndPenitip,
+  isOrderReadyToShip,
+  type JastipOrderGroup,
+  type PenitipOrderGroup,
+  type StudioOrderFilter,
+} from '../utils/orderGrouping';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { ReceiptUploadModal } from '../components/ReceiptUploadModal';
 import { EditTripModal } from '../components/EditTripModal';
@@ -57,11 +67,14 @@ export function JastiperStudioPage({
   const [proposalTarget, setProposalTarget] = useState<Order | null>(null);
   const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Order | null>(null);
-  const [shipTarget, setShipTarget] = useState<Order | null>(null);
+  const [shipTargets, setShipTargets] = useState<Order[]>([]);
   const [courier, setCourier] = useState(LOCAL_COURIERS[0]);
   const [trackingNumber, setTrackingNumber] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<StudioOrderFilter>('all');
+  const [expandedJastipOverrides, setExpandedJastipOverrides] = useState<Record<string, boolean>>({});
+  const [expandedPenitipOverrides, setExpandedPenitipOverrides] = useState<Record<string, boolean>>({});
 
   // Create Trip / Ready Indo Listing form state
   const [tripTitle, setTripTitle] = useState('');
@@ -119,20 +132,38 @@ export function JastiperStudioPage({
 
   const handleShipSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!shipTarget) return;
+    const trimmedTracking = trackingNumber.trim();
+    if (shipTargets.length === 0 || !trimmedTracking) return;
     setError('');
-    setBusyId(shipTarget.id);
+    setBusyId(shipTargets[0].id);
+    const shippedIds = new Set<number>();
     try {
-      await api.shipOrder(shipTarget.id, {
-        domesticCourier: courier,
-        trackingNumber,
-      });
-      setShipTarget(null);
+      for (const target of shipTargets) {
+        await api.shipOrder(target.id, {
+          domesticCourier: courier,
+          trackingNumber: trimmedTracking,
+        });
+        shippedIds.add(target.id);
+      }
+      const shippedCount = shipTargets.length;
+      setShipTargets([]);
       setTrackingNumber('');
-      onNotify('Pengiriman kurir lokal tercatat! Resi tampil di halaman Penitip.');
+      onNotify(
+        shippedCount > 1
+          ? `${shippedCount} pesanan dikirim dalam 1 resi! Info resi tampil di halaman Penitip.`
+          : 'Pengiriman kurir lokal tercatat! Resi tampil di halaman Penitip.',
+      );
       onRefresh();
     } catch (err) {
-      setError((err as Error).message);
+      if (shippedIds.size > 0) {
+        setShipTargets((prev) => prev.filter((t) => !shippedIds.has(t.id)));
+        onRefresh();
+        setError(
+          `${shippedIds.size} pesanan berhasil dikirim, namun gagal pada pesanan berikutnya: ${(err as Error).message}`,
+        );
+      } else {
+        setError((err as Error).message);
+      }
     } finally {
       setBusyId(null);
     }
@@ -463,9 +494,45 @@ export function JastiperStudioPage({
       ) : (
         <>
           {/* Fulfillment Queue */}
-          <h2 style={{ fontSize: '1.3rem', marginBottom: 14 }}>
-            Antrean Pesanan Masuk ({jastiperOrders.length})
-          </h2>
+          <div className="studio-orders-toolbar">
+            <h2 style={{ fontSize: '1.3rem', margin: 0 }}>
+              Antrean Pesanan Masuk ({jastiperOrders.length})
+            </h2>
+
+            {jastiperOrders.length > 0 && (() => {
+              const filterCounts: Record<StudioOrderFilter, number> = {
+                all: jastiperOrders.length,
+                action: 0,
+                waiting: 0,
+                done: 0,
+              };
+              for (const o of jastiperOrders) {
+                filterCounts[classifyOrderFilter(o)] += 1;
+              }
+              return (
+                <div className="filter-pills" role="group" aria-label="Filter status pesanan">
+                  {(
+                    [
+                      { key: 'all', label: 'Semua' },
+                      { key: 'action', label: 'Perlu Aksi' },
+                      { key: 'waiting', label: 'Menunggu Penitip' },
+                      { key: 'done', label: 'Selesai / Batal' },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      aria-pressed={orderStatusFilter === pill.key}
+                      className={`filter-pill ${orderStatusFilter === pill.key ? 'active' : ''}`}
+                      onClick={() => setOrderStatusFilter(pill.key)}
+                    >
+                      {pill.label} ({filterCounts[pill.key]})
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
 
           {jastiperOrders.length === 0 ? (
             <div className="empty-state">
@@ -473,152 +540,385 @@ export function JastiperStudioPage({
               <span>Buka PO Handcarry atau listing Ready Indo untuk mulai menerima titipan.</span>
             </div>
           ) : (
-            <div className="orders-list">
-          {jastiperOrders.map((order) => {
-            const isReadyIndo = order.fulfillmentMode === 'ready_indo';
-            const waitingForDpSettlement =
-              order.remainingAmountIdr > 0 || order.escrowStatus === 'DP_HELD';
-            const canShipNow =
-              !waitingForDpSettlement &&
-              order.escrowStatus === 'HELD' &&
-              ((isReadyIndo && order.status === 'PURCHASING') ||
-                (!isReadyIndo && order.status === 'IN_TRANSIT'));
+            (() => {
+              const groupedJastips = groupOrdersByJastipAndPenitip(
+                jastiperOrders,
+                myTrips,
+                orderStatusFilter,
+              );
 
-            return (
-              <article key={order.id} className="order-card">
-                <div className="order-card-head">
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span className="mono" style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--brand-teal)' }}>
-                        {order.orderCode}
-                      </span>
-                      <span className="badge badge-teal">
-                        {isReadyIndo ? <Package size={12} /> : <Plane size={12} />}
-                        {isReadyIndo ? 'Ready Indo (Kurir Lokal)' : 'PO Handcarry'}
-                      </span>
-                      {waitingForDpSettlement && order.status !== 'AWAITING_PAYMENT' && order.status !== 'PENDING_CONFIRMATION' && order.status !== 'CANCELLED' && (
-                        <span className="badge badge-amber">
-                          <AlertCircle size={12} />
-                          Menunggu Pelunasan 50% ({formatIDR(order.remainingAmountIdr)})
-                        </span>
-                      )}
-                    </div>
-                    <h3 style={{ fontSize: '1.16rem' }}>{order.itemTitle}</h3>
-                    <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
-                      Penitip: <strong>{order.clientName}</strong> ({order.shippingAddress}) · Qty{' '}
-                      {order.quantity}
-                    </p>
+              if (groupedJastips.length === 0) {
+                return (
+                  <div className="empty-state">
+                    <strong>Tidak ada pesanan di filter ini</strong>
+                    <span>Pilih filter lain untuk melihat daftar pesanan masuk Anda.</span>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span className="mono" style={{ fontSize: '1.16rem', fontWeight: 700 }}>
-                      {formatIDR(order.totalIdr)}
-                    </span>
-                    <span style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                      Masuk Rekber: {formatIDR(order.paidAmountIdr)}
-                    </span>
-                  </div>
-                </div>
+                );
+              }
 
-                <OrderTimeline
-                  fulfillmentMode={order.fulfillmentMode}
-                  status={order.status}
-                  escrowStatus={order.escrowStatus}
-                  remainingAmountIdr={order.remainingAmountIdr}
-                />
+              const isJastipExpanded = (group: JastipOrderGroup) =>
+                expandedJastipOverrides[group.key] ?? group.defaultExpanded;
 
-                {order.trackingNumber && (
-                  <div className="order-meta-strip">
-                    <div>
-                      <span className="metric-cell-label">Kurir Lokal Terkirim</span>
-                      <span className="metric-cell-value" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <Truck size={15} color="var(--brand-teal)" />
-                        {order.domesticCourier}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="metric-cell-label">No. Resi / Info Driver</span>
-                      <span className="metric-cell-value mono">{order.trackingNumber}</span>
-                    </div>
-                  </div>
-                )}
+              const isPenitipExpanded = (jastipKey: string, penitip: PenitipOrderGroup) =>
+                expandedPenitipOverrides[`${jastipKey}:${penitip.clientId}`] ??
+                penitip.defaultExpanded;
 
-                <div className="order-actions-row">
-                  <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                    {order.itemNotes || 'Tidak ada catatan tambahan.'}
-                  </span>
+              return (
+                <div className="jastip-groups-list">
+                  {groupedJastips.map((group) => {
+                    const jastipOpen = isJastipExpanded(group);
+                    const toggleJastip = () =>
+                      setExpandedJastipOverrides((prev) => ({
+                        ...prev,
+                        [group.key]: !jastipOpen,
+                      }));
 
-                  <div className="order-actions-btns">
-                    {order.status === 'PENDING_CONFIRMATION' && (
-                      <button
-                        type="button"
-                        className="btn btn-teal"
-                        disabled={busyId === order.id}
-                        onClick={() => handleConfirmOrder(order.id)}
+                    return (
+                      <section
+                        key={group.key}
+                        className={`jastip-group ${group.hasActiveOrders ? '' : 'is-done'}`}
                       >
-                        <CheckCircle2 size={16} />
-                        Terima &amp; Kunci Slot
-                      </button>
-                    )}
-
-                    {order.status === 'PURCHASING' && (
-                      <>
                         <button
                           type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => setProposalTarget(order)}
+                          className="jastip-group-header"
+                          onClick={toggleJastip}
+                          aria-expanded={jastipOpen}
                         >
-                          <AlertCircle size={15} />
-                          Info Toko / Harga
+                          <div className="jastip-group-main">
+                            <span className="group-chevron" aria-hidden="true">
+                              {jastipOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                            </span>
+                            <div>
+                              <div className="jastip-group-badges">
+                                <span className="badge badge-teal">
+                                  {group.fulfillmentMode === 'ready_indo' ? (
+                                    <Package size={12} />
+                                  ) : (
+                                    <Plane size={12} />
+                                  )}
+                                  {group.fulfillmentMode === 'ready_indo'
+                                    ? 'Ready Indo'
+                                    : group.fulfillmentMode === 'custom'
+                                      ? 'Custom Request'
+                                      : 'PO Handcarry'}
+                                </span>
+                                {group.needsActionCount > 0 && (
+                                  <span className="badge badge-amber">
+                                    {group.needsActionCount} Perlu Aksi
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="jastip-group-title">{group.title}</h3>
+                              <p className="jastip-group-meta">
+                                {group.subtitle}
+                                {group.trip
+                                  ? ` · Tutup PO ${formatDateID(group.trip.closePoDate)} · Bagasi ${group.trip.baggageUsedKg}/${group.trip.baggageTotalKg} kg`
+                                  : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="jastip-group-summary">
+                            <span className="jastip-group-counts">
+                              {group.penitipGroups.length} Penitip · {group.orderCount} Pesanan
+                            </span>
+                            <span className="mono jastip-group-total">
+                              {formatIDR(group.totalIdr)}
+                            </span>
+                          </div>
                         </button>
-                        <button
-                          type="button"
-                          className={isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'}
-                          onClick={() => setReceiptTarget(order)}
-                        >
-                          <Receipt size={16} />
-                          {isReadyIndo ? 'Upload Foto Packing (Opsional)' : 'Upload Struk & Handcarry'}
-                        </button>
-                      </>
-                    )}
 
-                    {order.status === 'DISPUTED' && (
-                      <button
-                        type="button"
-                        className="btn btn-danger-outline btn-sm"
-                        disabled={busyId === order.id}
-                        onClick={() => handleDisputeRefund(order.id)}
-                      >
-                        Setujui Refund Penuh
-                      </button>
-                    )}
+                        {jastipOpen && (
+                          <div className="jastip-group-body">
+                            {group.penitipGroups.map((penitip) => {
+                              const penitipKey = `${group.key}:${penitip.clientId}`;
+                              const penitipOpen = isPenitipExpanded(group.key, penitip);
+                              const togglePenitip = () =>
+                                setExpandedPenitipOverrides((prev) => ({
+                                  ...prev,
+                                  [penitipKey]: !penitipOpen,
+                                }));
 
-                    {canShipNow && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => {
-                          setShipTarget(order);
-                          setCourier(isReadyIndo ? 'GoSend Instant' : 'JNE Regular');
-                          setTrackingNumber('');
-                          setError('');
-                        }}
-                      >
-                        <Truck size={16} />
-                        Kirim via Kurir Lokal (Input Resi)
-                      </button>
-                    )}
+                              return (
+                                <div key={penitip.clientId} className="penitip-group">
+                                  <div className="penitip-header">
+                                    <button
+                                      type="button"
+                                      className="penitip-toggle-btn"
+                                      onClick={togglePenitip}
+                                      aria-expanded={penitipOpen}
+                                    >
+                                      <span className="group-chevron" aria-hidden="true">
+                                        {penitipOpen ? (
+                                          <ChevronDown size={16} />
+                                        ) : (
+                                          <ChevronRight size={16} />
+                                        )}
+                                      </span>
+                                      <span className="avatar-circle avatar-sm" aria-hidden="true">
+                                        {getInitials(penitip.clientName)}
+                                      </span>
+                                      <div className="penitip-identity">
+                                        <strong>{penitip.clientName}</strong>
+                                        <span>
+                                          {penitip.clientCity} · {penitip.orders.length} item ·{' '}
+                                          {penitip.totalWeightKg.toFixed(1)} kg ·{' '}
+                                          <span className="mono">{formatIDR(penitip.totalIdr)}</span>
+                                        </span>
+                                      </div>
+                                    </button>
 
-                    {!isReadyIndo && order.status === 'IN_TRANSIT' && waitingForDpSettlement && (
-                      <button type="button" className="btn btn-outline" disabled>
-                        Kirim Terkunci — Tunggu Pelunasan 50%
-                      </button>
-                    )}
-                  </div>
+                                    {penitip.readyToShipOrders.length >= 2 && (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() => {
+                                          setShipTargets(penitip.readyToShipOrders);
+                                          setCourier(
+                                            group.fulfillmentMode === 'ready_indo'
+                                              ? 'GoSend Instant'
+                                              : 'JNE Regular',
+                                          );
+                                          setTrackingNumber('');
+                                          setError('');
+                                        }}
+                                      >
+                                        <Truck size={15} />
+                                        Kirim Semua via 1 Resi ({penitip.readyToShipOrders.length})
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {penitipOpen && (
+                                    <div className="penitip-orders-list">
+                                      {penitip.orders.map((order) => {
+                                        const isReadyIndo = order.fulfillmentMode === 'ready_indo';
+                                        const waitingForDpSettlement =
+                                          order.remainingAmountIdr > 0 ||
+                                          order.escrowStatus === 'DP_HELD';
+                                        const canShipNow = isOrderReadyToShip(order);
+
+                                        return (
+                                          <article key={order.id} className="order-card">
+                                            <div className="order-card-head">
+                                              <div>
+                                                <div
+                                                  style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 8,
+                                                    flexWrap: 'wrap',
+                                                    marginBottom: 4,
+                                                  }}
+                                                >
+                                                  <span
+                                                    className="mono"
+                                                    style={{
+                                                      fontWeight: 700,
+                                                      fontSize: '0.86rem',
+                                                      color: 'var(--brand-teal)',
+                                                    }}
+                                                  >
+                                                    {order.orderCode}
+                                                  </span>
+                                                  <span className="badge badge-teal">
+                                                    {isReadyIndo ? (
+                                                      <Package size={12} />
+                                                    ) : (
+                                                      <Plane size={12} />
+                                                    )}
+                                                    {isReadyIndo
+                                                      ? 'Ready Indo (Kurir Lokal)'
+                                                      : 'PO Handcarry'}
+                                                  </span>
+                                                  {waitingForDpSettlement &&
+                                                    order.status !== 'AWAITING_PAYMENT' &&
+                                                    order.status !== 'PENDING_CONFIRMATION' &&
+                                                    order.status !== 'CANCELLED' && (
+                                                      <span className="badge badge-amber">
+                                                        <AlertCircle size={12} />
+                                                        Menunggu Pelunasan 50% (
+                                                        {formatIDR(order.remainingAmountIdr)})
+                                                      </span>
+                                                    )}
+                                                </div>
+                                                <h3 style={{ fontSize: '1.12rem' }}>
+                                                  {order.itemTitle}
+                                                </h3>
+                                                <p
+                                                  style={{
+                                                    fontSize: '0.86rem',
+                                                    color: 'var(--ink-secondary)',
+                                                    marginTop: 2,
+                                                  }}
+                                                >
+                                                  Qty {order.quantity} · {order.estWeightKg} kg
+                                                  {order.shippingAddress
+                                                    ? ` · ${order.shippingAddress}`
+                                                    : ''}
+                                                </p>
+                                              </div>
+                                              <div style={{ textAlign: 'right' }}>
+                                                <span
+                                                  className="mono"
+                                                  style={{ fontSize: '1.12rem', fontWeight: 700 }}
+                                                >
+                                                  {formatIDR(order.totalIdr)}
+                                                </span>
+                                                <span
+                                                  style={{
+                                                    display: 'block',
+                                                    fontSize: '0.8rem',
+                                                    color: 'var(--ink-muted)',
+                                                  }}
+                                                >
+                                                  Masuk Rekber: {formatIDR(order.paidAmountIdr)}
+                                                </span>
+                                              </div>
+                                            </div>
+
+                                            <OrderTimeline
+                                              fulfillmentMode={order.fulfillmentMode}
+                                              status={order.status}
+                                              escrowStatus={order.escrowStatus}
+                                              remainingAmountIdr={order.remainingAmountIdr}
+                                            />
+
+                                            {order.trackingNumber && (
+                                              <div className="order-meta-strip">
+                                                <div>
+                                                  <span className="metric-cell-label">
+                                                    Kurir Lokal Terkirim
+                                                  </span>
+                                                  <span
+                                                    className="metric-cell-value"
+                                                    style={{
+                                                      display: 'inline-flex',
+                                                      alignItems: 'center',
+                                                      gap: 6,
+                                                    }}
+                                                  >
+                                                    <Truck size={15} color="var(--brand-teal)" />
+                                                    {order.domesticCourier}
+                                                  </span>
+                                                </div>
+                                                <div>
+                                                  <span className="metric-cell-label">
+                                                    No. Resi / Info Driver
+                                                  </span>
+                                                  <span className="metric-cell-value mono">
+                                                    {order.trackingNumber}
+                                                  </span>
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            <div className="order-actions-row">
+                                              <span
+                                                style={{
+                                                  fontSize: '0.84rem',
+                                                  color: 'var(--ink-secondary)',
+                                                }}
+                                              >
+                                                {order.itemNotes || 'Tidak ada catatan tambahan.'}
+                                              </span>
+
+                                              <div className="order-actions-btns">
+                                                {order.status === 'PENDING_CONFIRMATION' && (
+                                                  <button
+                                                    type="button"
+                                                    className="btn btn-teal"
+                                                    disabled={busyId === order.id}
+                                                    onClick={() => handleConfirmOrder(order.id)}
+                                                  >
+                                                    <CheckCircle2 size={16} />
+                                                    Terima &amp; Kunci Slot
+                                                  </button>
+                                                )}
+
+                                                {order.status === 'PURCHASING' && (
+                                                  <>
+                                                    <button
+                                                      type="button"
+                                                      className="btn btn-outline btn-sm"
+                                                      onClick={() => setProposalTarget(order)}
+                                                    >
+                                                      <AlertCircle size={15} />
+                                                      Info Toko / Harga
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      className={
+                                                        isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'
+                                                      }
+                                                      onClick={() => setReceiptTarget(order)}
+                                                    >
+                                                      <Receipt size={16} />
+                                                      {isReadyIndo
+                                                        ? 'Upload Foto Packing (Opsional)'
+                                                        : 'Upload Struk & Handcarry'}
+                                                    </button>
+                                                  </>
+                                                )}
+
+                                                {order.status === 'DISPUTED' && (
+                                                  <button
+                                                    type="button"
+                                                    className="btn btn-danger-outline btn-sm"
+                                                    disabled={busyId === order.id}
+                                                    onClick={() => handleDisputeRefund(order.id)}
+                                                  >
+                                                    Setujui Refund Penuh
+                                                  </button>
+                                                )}
+
+                                                {canShipNow && (
+                                                  <button
+                                                    type="button"
+                                                    className="btn btn-primary"
+                                                    onClick={() => {
+                                                      setShipTargets([order]);
+                                                      setCourier(
+                                                        isReadyIndo ? 'GoSend Instant' : 'JNE Regular',
+                                                      );
+                                                      setTrackingNumber('');
+                                                      setError('');
+                                                    }}
+                                                  >
+                                                    <Truck size={16} />
+                                                    Kirim via Kurir Lokal (Input Resi)
+                                                  </button>
+                                                )}
+
+                                                {!isReadyIndo &&
+                                                  order.status === 'IN_TRANSIT' &&
+                                                  waitingForDpSettlement && (
+                                                    <button
+                                                      type="button"
+                                                      className="btn btn-outline"
+                                                      disabled
+                                                    >
+                                                      Kirim Terkunci — Tunggu Pelunasan 50%
+                                                    </button>
+                                                  )}
+                                              </div>
+                                            </div>
+                                          </article>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </section>
+                    );
+                  })}
                 </div>
-              </article>
-            );
-          })}
-        </div>
+              );
+            })()
           )}
         </>
       )}
@@ -974,22 +1274,42 @@ export function JastiperStudioPage({
       )}
 
       {/* Local Courier Dispatch Modal */}
-      {shipTarget && (
+      {shipTargets.length > 0 && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ship-modal-title">
           <div className="modal-sheet" style={{ maxWidth: 460 }}>
             <div className="modal-header">
               <div>
                 <h2 id="ship-modal-title" style={{ fontSize: '1.25rem' }}>
-                  Kirim via Kurir Lokal
+                  {shipTargets.length > 1
+                    ? `Input Resi Kurir Lokal (${shipTargets.length} Pesanan)`
+                    : 'Input Resi Kurir Lokal'}
                 </h2>
                 <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', marginTop: 3 }}>
-                  {shipTarget.orderCode} · {shipTarget.itemTitle}
+                  {shipTargets.length > 1
+                    ? `Penitip: ${shipTargets[0].clientName} · ${shipTargets.map((o) => o.orderCode).join(', ')}`
+                    : `${shipTargets[0].orderCode} · ${shipTargets[0].itemTitle}`}
                 </p>
               </div>
-              <button type="button" className="modal-close-btn" onClick={() => setShipTarget(null)}>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Tutup"
+                onClick={() => setShipTargets([])}
+              >
                 <X size={18} />
               </button>
             </div>
+
+            {shipTargets.length > 1 && (
+              <div className="batch-ship-list">
+                {shipTargets.map((o) => (
+                  <div key={o.id} className="batch-ship-item">
+                    <span className="mono">{o.orderCode}</span>
+                    <span>{o.itemTitle}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {error && <div className="alert-error">{error}</div>}
 
@@ -1016,13 +1336,13 @@ export function JastiperStudioPage({
                   required
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
-                  placeholder="Contoh: JNE-8829104 atau GoSend #GK-4421"
+                  placeholder="Contoh: JP1234567890 atau GoSend #GK-4421"
                 />
               </div>
 
-              <button type="submit" className="btn btn-primary" disabled={busyId === shipTarget.id}>
+              <button type="submit" className="btn btn-primary" disabled={busyId !== null}>
                 <Truck size={17} />
-                Konfirmasi Pengiriman Kurir Lokal
+                Simpan Resi &amp; Kirim
               </button>
             </form>
           </div>
