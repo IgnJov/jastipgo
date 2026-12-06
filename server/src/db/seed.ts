@@ -5,7 +5,7 @@ export async function seedDatabase(db: Db): Promise<void> {
   const existing = await db.query<{ cnt: string | number }>('SELECT COUNT(*) AS cnt FROM users');
   if (Number(existing.rows[0]?.cnt ?? 0) > 0) return;
 
-  const demoPassword = hashPassword('demo1234');
+  const demoPassword = await hashPassword('demo1234');
 
   const insertUser = async (
     name: string,

@@ -33,7 +33,7 @@ export function createAuthRouter(db: Db): Router {
       return;
     }
 
-    const passwordHash = hashPassword(cleanPassword);
+    const passwordHash = await hashPassword(cleanPassword);
     const verified = cleanRole === 'jastiper' ? 1 : 0;
     const inserted = await db.query(
       `INSERT INTO users (name, email, password_hash, role, city, phone, bio, verified)
@@ -58,7 +58,7 @@ export function createAuthRouter(db: Db): Router {
 
     const result = await db.query('SELECT * FROM users WHERE email = $1', [cleanEmail]);
     const row = result.rows[0];
-    if (!row || !verifyPassword(cleanPassword, String(row.password_hash))) {
+    if (!row || !(await verifyPassword(cleanPassword, String(row.password_hash)))) {
       res.status(401).json({ error: 'Email atau kata sandi salah.' });
       return;
     }

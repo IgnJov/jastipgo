@@ -1101,5 +1101,110 @@ describe('JastipGo Full-Stack API Integration', () => {
     expect(receiptOk.status).toBe(200);
     expect(receiptOk.body.order.status).toBe('IN_TRANSIT');
   });
+
+  it('batch-hydrates GET /api/trips, /api/requests, and /api/orders in constant query counts and sets Cache-Control', async () => {
+    const mem = newDb();
+    const pgAdapter = mem.adapters.createPg();
+    const rawDb = new pgAdapter.Pool() as unknown as Db;
+    await initSchema(rawDb);
+
+    let queryCount = 0;
+    const countingDb: Db = {
+      query: ((text: string, params?: unknown[]) => {
+        queryCount += 1;
+        return rawDb.query(text, params);
+      }) as Db['query'],
+    };
+    const countedApp = createApp(countingDb);
+
+    const jastiper = await request(countedApp).post('/api/auth/register').send({
+      name: 'Jastiper Batch',
+      email: 'jastiper-batch@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta',
+    });
+    const client = await request(countedApp).post('/api/auth/register').send({
+      name: 'Client Batch',
+      email: 'client-batch@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Bandung',
+    });
+
+    // Create 5 trips + 5 custom requests + 5 orders
+    let firstTripId = 0;
+    for (let i = 0; i < 5; i += 1) {
+      const tRes = await request(countedApp)
+        .post('/api/trips')
+        .set('Authorization', `Bearer ${jastiper.body.token}`)
+        .send({
+          title: `PO Batch ${i}`,
+          fulfillmentMode: 'po_handcarry',
+          originCity: 'Jakarta',
+          destinationCountry: 'Jepang',
+          destinationCity: 'Tokyo',
+          airportCode: 'NRT',
+          closePoDate: '2026-12-20',
+          returnDate: '2026-12-24',
+          estShipDate: '2026-12-26',
+          currencyCode: 'JPY',
+          exchangeRateIdr: 110,
+          feeType: 'flat',
+          feeValue: 50000,
+          baggageTotalKg: 20,
+        });
+      if (i === 0) firstTripId = tRes.body.trip.id;
+
+      await request(countedApp)
+        .post('/api/requests')
+        .set('Authorization', `Bearer ${client.body.token}`)
+        .send({
+          fulfillmentMode: 'po_handcarry',
+          title: `Req Batch ${i}`,
+          targetCountry: 'Jepang',
+          currencyCode: 'JPY',
+          estForeignPrice: 2000,
+          offeredFeeIdr: 50000,
+        });
+
+      await request(countedApp)
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${client.body.token}`)
+        .send({
+          tripId: firstTripId,
+          itemTitle: `Order Batch ${i}`,
+          quantity: 1,
+          estWeightKg: 0.3,
+          foreignPrice: 2000,
+          shippingAddress: 'Bandung',
+        });
+    }
+
+    // 1. GET /api/trips (public) -> <= 4 queries (1 trips + 1 catalog + 1 reviews) + public Cache-Control
+    queryCount = 0;
+    const tripsRes = await request(countedApp).get('/api/trips');
+    expect(tripsRes.status).toBe(200);
+    expect(tripsRes.body.trips).toHaveLength(5);
+    expect(queryCount).toBeLessThanOrEqual(4);
+    expect(tripsRes.headers['cache-control']).toContain('s-maxage=15');
+
+    // 2. GET /api/requests (public) -> <= 2 queries (1 requests + 1 offers) + public Cache-Control
+    queryCount = 0;
+    const reqsRes = await request(countedApp).get('/api/requests');
+    expect(reqsRes.status).toBe(200);
+    expect(reqsRes.body.requests).toHaveLength(5);
+    expect(queryCount).toBeLessThanOrEqual(2);
+    expect(reqsRes.headers['cache-control']).toContain('s-maxage=15');
+
+    // 3. GET /api/orders (authenticated) -> <= 6 queries (1 session + 1 orders + 4 batch children)
+    queryCount = 0;
+    const ordersRes = await request(countedApp)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${jastiper.body.token}`);
+    expect(ordersRes.status).toBe(200);
+    expect(ordersRes.body.orders).toHaveLength(5);
+    expect(queryCount).toBeLessThanOrEqual(6);
+  });
 });
 

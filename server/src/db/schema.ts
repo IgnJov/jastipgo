@@ -169,6 +169,15 @@ export async function initSchema(db: Db): Promise<void> {
       tags TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `CREATE INDEX IF NOT EXISTS idx_trip_catalog_items_trip_id ON trip_catalog_items (trip_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_request_offers_request_id ON request_offers (request_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_orders_jastiper_id ON orders (jastiper_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_orders_client_id ON orders (client_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_order_events_order_id ON order_events (order_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_order_proposals_order_id ON order_proposals (order_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_order_disputes_order_id ON order_disputes (order_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_reviews_jastiper_id ON reviews (jastiper_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions (user_id)`,
   ];
 
   for (const sql of statements) {

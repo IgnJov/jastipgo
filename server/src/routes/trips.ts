@@ -18,76 +18,109 @@ function mapCatalogRow(row: Record<string, unknown>) {
   };
 }
 
-export async function serializeTrip(db: Db, row: Record<string, unknown>) {
-  const [catalogRes, reviewsRes, reviewCountRes] = await Promise.all([
-    db.query('SELECT * FROM trip_catalog_items WHERE trip_id = $1 ORDER BY id ASC', [Number(row.id)]),
+export async function serializeTripsBatch(db: Db, rows: Record<string, unknown>[]) {
+  if (rows.length === 0) return [];
+
+  const tripIds = Array.from(new Set(rows.map((r) => Number(r.id))));
+  const jastiperIds = Array.from(new Set(rows.map((r) => Number(r.jastiper_id))));
+  const tripPlaceholders = tripIds.map((_, i) => `$${i + 1}`).join(', ');
+  const jastiperPlaceholders = jastiperIds.map((_, i) => `$${i + 1}`).join(', ');
+
+  const [catalogRes, reviewsRes] = await Promise.all([
+    db.query(
+      `SELECT * FROM trip_catalog_items WHERE trip_id IN (${tripPlaceholders}) ORDER BY id ASC`,
+      tripIds,
+    ),
     db.query(
       `SELECT r.*, u.name AS client_name
        FROM reviews r
        JOIN users u ON u.id = r.client_id
-       WHERE r.jastiper_id = $1
-       ORDER BY r.id DESC
-       LIMIT 5`,
-      [Number(row.jastiper_id)],
-    ),
-    db.query<{ cnt: number | string }>(
-      'SELECT COUNT(*) AS cnt FROM reviews WHERE jastiper_id = $1',
-      [Number(row.jastiper_id)],
+       WHERE r.jastiper_id IN (${jastiperPlaceholders})
+       ORDER BY r.id DESC`,
+      jastiperIds,
     ),
   ]);
 
-  const totalKg = Number(row.baggage_total_kg);
-  const usedKg = Number(row.baggage_used_kg);
+  const catalogByTrip = new Map<number, ReturnType<typeof mapCatalogRow>[]>();
+  for (const cRow of catalogRes.rows) {
+    const tid = Number(cRow.trip_id);
+    const list = catalogByTrip.get(tid);
+    const mapped = mapCatalogRow(cRow);
+    if (list) list.push(mapped);
+    else catalogByTrip.set(tid, [mapped]);
+  }
 
-  const mode = row.fulfillment_mode as FulfillmentMode;
-  const fallbackTitle =
-    mode === 'ready_indo'
-      ? `Ready Indo ${String(row.destination_city)}`
-      : `PO Handcarry ${String(row.destination_city)}, ${String(row.destination_country)}`;
+  const reviewsByJastiper = new Map<number, Record<string, unknown>[]>();
+  for (const rRow of reviewsRes.rows) {
+    const jid = Number(rRow.jastiper_id);
+    const list = reviewsByJastiper.get(jid);
+    if (list) list.push(rRow);
+    else reviewsByJastiper.set(jid, [rRow]);
+  }
 
-  return {
-    id: Number(row.id),
-    jastiperId: Number(row.jastiper_id),
-    title: String(row.title || '').trim() || fallbackTitle,
-    jastiperName: String(row.jastiper_name || ''),
-    jastiperCity: String(row.jastiper_city || ''),
-    jastiperVerified: Boolean(row.jastiper_verified),
-    jastiperRating: Number(row.jastiper_rating ?? 4.9),
-    jastiperCompletedTrips: Number(row.jastiper_completed_trips ?? 0),
-    fulfillmentMode: mode,
-    originCity: String(row.origin_city),
-    destinationCountry: String(row.destination_country),
-    destinationCity: String(row.destination_city),
-    airportCode: String(row.airport_code || ''),
-    departureDate: String(row.departure_date || ''),
-    closePoDate: String(row.close_po_date),
-    returnDate: String(row.return_date || ''),
-    estShipDate: String(row.est_ship_date),
-    currencyCode: row.currency_code as CurrencyCode,
-    exchangeRateIdr: Number(row.exchange_rate_idr),
-    feeType: row.fee_type as 'flat' | 'percent' | 'per_kg',
-    feeValue: Number(row.fee_value),
-    baggageTotalKg: totalKg,
-    baggageUsedKg: usedKg,
-    baggageRemainingKg: Number(Math.max(0, totalKg - usedKg).toFixed(2)),
-    supportedCouriers: String(row.supported_couriers || ''),
-    acceptedCategories: String(row.accepted_categories || ''),
-    notes: String(row.notes || ''),
-    coverImage: String(row.cover_image || ''),
-    status: String(row.status),
-    createdAt: String(row.created_at),
-    catalogItems: catalogRes.rows.map(mapCatalogRow),
-    reviewCount: Number(reviewCountRes.rows[0]?.cnt ?? 0),
-    recentReviews: reviewsRes.rows.map((r) => ({
-      id: Number(r.id),
-      orderId: Number(r.order_id),
-      clientName: String(r.client_name || 'Penitip'),
-      rating: Number(r.rating),
-      comment: String(r.comment || ''),
-      tags: String(r.tags || ''),
-      createdAt: String(r.created_at),
-    })),
-  };
+  return rows.map((row) => {
+    const tripId = Number(row.id);
+    const jastiperId = Number(row.jastiper_id);
+    const totalKg = Number(row.baggage_total_kg);
+    const usedKg = Number(row.baggage_used_kg);
+
+    const mode = row.fulfillment_mode as FulfillmentMode;
+    const fallbackTitle =
+      mode === 'ready_indo'
+        ? `Ready Indo ${String(row.destination_city)}`
+        : `PO Handcarry ${String(row.destination_city)}, ${String(row.destination_country)}`;
+
+    const allJastiperReviews = reviewsByJastiper.get(jastiperId) ?? [];
+
+    return {
+      id: tripId,
+      jastiperId,
+      title: String(row.title || '').trim() || fallbackTitle,
+      jastiperName: String(row.jastiper_name || ''),
+      jastiperCity: String(row.jastiper_city || ''),
+      jastiperVerified: Boolean(row.jastiper_verified),
+      jastiperRating: Number(row.jastiper_rating ?? 4.9),
+      jastiperCompletedTrips: Number(row.jastiper_completed_trips ?? 0),
+      fulfillmentMode: mode,
+      originCity: String(row.origin_city),
+      destinationCountry: String(row.destination_country),
+      destinationCity: String(row.destination_city),
+      airportCode: String(row.airport_code || ''),
+      departureDate: String(row.departure_date || ''),
+      closePoDate: String(row.close_po_date),
+      returnDate: String(row.return_date || ''),
+      estShipDate: String(row.est_ship_date),
+      currencyCode: row.currency_code as CurrencyCode,
+      exchangeRateIdr: Number(row.exchange_rate_idr),
+      feeType: row.fee_type as 'flat' | 'percent' | 'per_kg',
+      feeValue: Number(row.fee_value),
+      baggageTotalKg: totalKg,
+      baggageUsedKg: usedKg,
+      baggageRemainingKg: Number(Math.max(0, totalKg - usedKg).toFixed(2)),
+      supportedCouriers: String(row.supported_couriers || ''),
+      acceptedCategories: String(row.accepted_categories || ''),
+      notes: String(row.notes || ''),
+      coverImage: String(row.cover_image || ''),
+      status: String(row.status),
+      createdAt: String(row.created_at),
+      catalogItems: catalogByTrip.get(tripId) ?? [],
+      reviewCount: allJastiperReviews.length,
+      recentReviews: allJastiperReviews.slice(0, 5).map((r) => ({
+        id: Number(r.id),
+        orderId: Number(r.order_id),
+        clientName: String(r.client_name || 'Penitip'),
+        rating: Number(r.rating),
+        comment: String(r.comment || ''),
+        tags: String(r.tags || ''),
+        createdAt: String(r.created_at),
+      })),
+    };
+  });
+}
+
+export async function serializeTrip(db: Db, row: Record<string, unknown>) {
+  const [serialized] = await serializeTripsBatch(db, [row]);
+  return serialized;
 }
 
 export function createTripsRouter(db: Db): Router {
@@ -136,7 +169,7 @@ export function createTripsRouter(db: Db): Router {
       params,
     );
 
-    let trips = await Promise.all(result.rows.map((row) => serializeTrip(db, row)));
+    let trips = await serializeTripsBatch(db, result.rows);
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
       trips = trips.filter(
@@ -181,6 +214,12 @@ export function createTripsRouter(db: Db): Router {
       trips.sort((a, b) => openFirst(a, b) || b.baggageRemainingKg - a.baggageRemainingKg);
     }
 
+    res.setHeader('Vary', 'Authorization');
+    if (mine === 'true' || req.headers.authorization) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+    }
     res.json({ trips });
   });
 

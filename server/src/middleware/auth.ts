@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import type { Request, Response, NextFunction } from 'express';
 import type { Db } from '../db/connection.js';
+
+const scryptAsync = promisify(crypto.scrypt);
 
 export interface AuthUser {
   id: number;
@@ -21,16 +24,16 @@ export interface AuthedRequest extends Request {
   authToken?: string;
 }
 
-export function hashPassword(password: string): string {
+export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
+  return `${salt}:${derived.toString('hex')}`;
 }
 
-export function verifyPassword(password: string, storedHash: string): boolean {
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   const [salt, key] = storedHash.split(':');
   if (!salt || !key) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
+  const derived = (await scryptAsync(password, salt, 64)) as Buffer;
   const keyBuf = Buffer.from(key, 'hex');
   if (derived.length !== keyBuf.length) return false;
   return crypto.timingSafeEqual(derived, keyBuf);

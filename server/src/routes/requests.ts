@@ -17,35 +17,31 @@ async function generateOrderCode(db: Db): Promise<string> {
   return `JG-${ym}-${seq}${suffix}`;
 }
 
-async function serializeRequest(db: Db, row: Record<string, unknown>) {
+async function serializeRequestsBatch(db: Db, rows: Record<string, unknown>[]) {
+  if (rows.length === 0) return [];
+
+  const requestIds = Array.from(new Set(rows.map((r) => Number(r.id))));
+  const reqPlaceholders = requestIds.map((_, i) => `$${i + 1}`).join(', ');
   const offersRes = await db.query(
     `SELECT o.*, u.name AS jastiper_name, u.verified AS jastiper_verified, u.rating AS jastiper_rating, u.city AS jastiper_city
      FROM request_offers o
      JOIN users u ON u.id = o.jastiper_id
-     WHERE o.request_id = $1
+     WHERE o.request_id IN (${reqPlaceholders})
      ORDER BY o.created_at DESC`,
-    [Number(row.id)],
+    requestIds,
   );
 
-  return {
-    id: Number(row.id),
-    clientId: Number(row.client_id),
-    clientName: String(row.client_name || ''),
-    clientCity: String(row.client_city || ''),
-    fulfillmentMode: row.fulfillment_mode as FulfillmentMode,
-    title: String(row.title),
-    targetCountry: String(row.target_country),
-    currencyCode: row.currency_code as CurrencyCode,
-    estForeignPrice: Number(row.est_foreign_price),
-    offeredFeeIdr: Number(row.offered_fee_idr),
-    quantity: Number(row.quantity),
-    estWeightKg: Number(row.est_weight_kg),
-    referenceUrl: String(row.reference_url || ''),
-    notes: String(row.notes || ''),
-    ikutTitipCount: Number(row.ikut_titip_count),
-    status: String(row.status),
-    createdAt: String(row.created_at),
-    offers: offersRes.rows.map((o) => ({
+  const offersByReq = new Map<number, Record<string, unknown>[]>();
+  for (const oRow of offersRes.rows) {
+    const rid = Number(oRow.request_id);
+    const list = offersByReq.get(rid);
+    if (list) list.push(oRow);
+    else offersByReq.set(rid, [oRow]);
+  }
+
+  return rows.map((row) => {
+    const requestId = Number(row.id);
+    const offers = (offersByReq.get(requestId) ?? []).map((o) => ({
       id: Number(o.id),
       requestId: Number(o.request_id),
       jastiperId: Number(o.jastiper_id),
@@ -60,8 +56,34 @@ async function serializeRequest(db: Db, row: Record<string, unknown>) {
       message: String(o.message || ''),
       status: String(o.status),
       createdAt: String(o.created_at),
-    })),
-  };
+    }));
+
+    return {
+      id: requestId,
+      clientId: Number(row.client_id),
+      clientName: String(row.client_name || ''),
+      clientCity: String(row.client_city || ''),
+      fulfillmentMode: row.fulfillment_mode as FulfillmentMode,
+      title: String(row.title),
+      targetCountry: String(row.target_country),
+      currencyCode: row.currency_code as CurrencyCode,
+      estForeignPrice: Number(row.est_foreign_price),
+      offeredFeeIdr: Number(row.offered_fee_idr),
+      quantity: Number(row.quantity),
+      estWeightKg: Number(row.est_weight_kg),
+      referenceUrl: String(row.reference_url || ''),
+      notes: String(row.notes || ''),
+      ikutTitipCount: Number(row.ikut_titip_count),
+      status: String(row.status),
+      createdAt: String(row.created_at),
+      offers,
+    };
+  });
+}
+
+async function serializeRequest(db: Db, row: Record<string, unknown>) {
+  const [serialized] = await serializeRequestsBatch(db, [row]);
+  return serialized;
 }
 
 export function createRequestsRouter(db: Db): Router {
@@ -98,7 +120,7 @@ export function createRequestsRouter(db: Db): Router {
       params,
     );
 
-    let requests = await Promise.all(result.rows.map((row) => serializeRequest(db, row)));
+    let requests = await serializeRequestsBatch(db, result.rows);
 
     if (search && search.trim()) {
       const q = search.trim().toLowerCase();
@@ -126,6 +148,12 @@ export function createRequestsRouter(db: Db): Router {
       requests.sort((a, b) => openFirst(a, b) || b.id - a.id);
     }
 
+    res.setHeader('Vary', 'Authorization');
+    if (req.headers.authorization) {
+      res.setHeader('Cache-Control', 'private, no-store');
+    } else {
+      res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
+    }
     res.json({ requests });
   });
 

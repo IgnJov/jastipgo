@@ -24,109 +24,157 @@ async function generateOrderCode(db: Db): Promise<string> {
   return `JG-${ym}-${seq}${suffix}`;
 }
 
-async function serializeOrder(db: Db, row: Record<string, unknown>) {
-  const orderId = Number(row.id);
-  const [eventsRes, proposalsRes, disputeRes, reviewRes] = await Promise.all([
-    db.query('SELECT * FROM order_events WHERE order_id = $1 ORDER BY id ASC', [orderId]),
-    db.query('SELECT * FROM order_proposals WHERE order_id = $1 ORDER BY id DESC', [orderId]),
-    db.query('SELECT * FROM order_disputes WHERE order_id = $1 ORDER BY id DESC LIMIT 1', [orderId]),
-    db.query('SELECT * FROM reviews WHERE order_id = $1 LIMIT 1', [orderId]),
+async function serializeOrdersBatch(db: Db, rows: Record<string, unknown>[]) {
+  if (rows.length === 0) return [];
+
+  const orderIds = Array.from(new Set(rows.map((r) => Number(r.id))));
+  const orderPlaceholders = orderIds.map((_, i) => `$${i + 1}`).join(', ');
+  const [eventsRes, proposalsRes, disputesRes, reviewsRes] = await Promise.all([
+    db.query(
+      `SELECT * FROM order_events WHERE order_id IN (${orderPlaceholders}) ORDER BY id ASC`,
+      orderIds,
+    ),
+    db.query(
+      `SELECT * FROM order_proposals WHERE order_id IN (${orderPlaceholders}) ORDER BY id DESC`,
+      orderIds,
+    ),
+    db.query(
+      `SELECT * FROM order_disputes WHERE order_id IN (${orderPlaceholders}) ORDER BY id DESC`,
+      orderIds,
+    ),
+    db.query(`SELECT * FROM reviews WHERE order_id IN (${orderPlaceholders})`, orderIds),
   ]);
 
-  const dRow = disputeRes.rows[0];
-  const rRow = reviewRes.rows[0];
+  const eventsByOrder = new Map<number, Record<string, unknown>[]>();
+  for (const ev of eventsRes.rows) {
+    const oid = Number(ev.order_id);
+    const list = eventsByOrder.get(oid);
+    if (list) list.push(ev);
+    else eventsByOrder.set(oid, [ev]);
+  }
 
-  return {
-    id: orderId,
-    orderCode: String(row.order_code),
-    fulfillmentMode: row.fulfillment_mode as FulfillmentMode,
-    clientId: Number(row.client_id),
-    clientName: String(row.client_name || ''),
-    clientCity: String(row.client_city || ''),
-    jastiperId: Number(row.jastiper_id),
-    jastiperName: String(row.jastiper_name || ''),
-    jastiperVerified: Boolean(row.jastiper_verified),
-    tripId: row.trip_id ? Number(row.trip_id) : null,
-    catalogItemId: row.catalog_item_id ? Number(row.catalog_item_id) : null,
-    destinationCountry: String(row.destination_country || (row.fulfillment_mode === 'ready_indo' ? 'Indonesia' : '')),
-    destinationCity: String(row.destination_city || ''),
-    airportCode: String(row.airport_code || ''),
-    itemTitle: String(row.item_title),
-    itemNotes: String(row.item_notes || ''),
-    quantity: Number(row.quantity),
-    estWeightKg: Number(row.est_weight_kg),
-    currencyCode: row.currency_code as CurrencyCode,
-    foreignPrice: Number(row.foreign_price),
-    exchangeRateIdr: Number(row.exchange_rate_idr),
-    itemSubtotalIdr: Number(row.item_subtotal_idr),
-    jastipFeeIdr: Number(row.jastip_fee_idr),
-    escrowFeeIdr: Number(row.escrow_fee_idr),
-    domesticShippingIdr: Number(row.domestic_shipping_idr),
-    totalIdr: Number(row.total_idr),
-    paymentPlan: row.payment_plan as PaymentPlan,
-    paidAmountIdr: Number(row.paid_amount_idr),
-    remainingAmountIdr: Number(row.remaining_amount_idr),
-    dp50AmountIdr: Math.ceil(Number(row.total_idr) / 2),
-    status: row.status as OrderStatus,
-    escrowStatus: row.escrow_status as EscrowStatus,
-    paymentMethod: String(row.payment_method || ''),
-    receiptImageUrl: String(row.receipt_image_url || ''),
-    actualForeignPrice: row.actual_foreign_price !== null && row.actual_foreign_price !== undefined ? Number(row.actual_foreign_price) : null,
-    domesticCourier: String(row.domestic_courier || ''),
-    trackingNumber: String(row.tracking_number || ''),
-    shippingAddress: String(row.shipping_address || ''),
-    createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
-    events: eventsRes.rows.map((ev) => ({
-      id: Number(ev.id),
-      actorRole: String(ev.actor_role),
-      eventType: String(ev.event_type),
-      note: String(ev.note || ''),
-      createdAt: String(ev.created_at),
-    })),
-    proposals: proposalsRes.rows.map((p) => ({
-      id: Number(p.id),
-      orderId: Number(p.order_id),
-      proposalType: String(p.proposal_type),
-      proposedTitle: String(p.proposed_title || ''),
-      proposedForeignPrice:
-        p.proposed_foreign_price !== null && p.proposed_foreign_price !== undefined
-          ? Number(p.proposed_foreign_price)
-          : null,
-      reason: String(p.reason || ''),
-      photoUrl: String(p.photo_url || ''),
-      status: String(p.status),
-      createdAt: String(p.created_at),
-      resolvedAt: p.resolved_at ? String(p.resolved_at) : null,
-    })),
-    dispute: dRow
-      ? {
-          id: Number(dRow.id),
-          orderId: Number(dRow.order_id),
-          openedById: Number(dRow.opened_by_id),
-          category: String(dRow.category),
-          description: String(dRow.description),
-          evidenceImageUrl: String(dRow.evidence_image_url || ''),
-          jastiperResponse: String(dRow.jastiper_response || ''),
-          resolution: String(dRow.resolution),
-          createdAt: String(dRow.created_at),
-          resolvedAt: dRow.resolved_at ? String(dRow.resolved_at) : null,
-        }
-      : null,
-    review: rRow
-      ? {
-          id: Number(rRow.id),
-          orderId: Number(rRow.order_id),
-          tripId: rRow.trip_id ? Number(rRow.trip_id) : null,
-          clientId: Number(rRow.client_id),
-          jastiperId: Number(rRow.jastiper_id),
-          rating: Number(rRow.rating),
-          comment: String(rRow.comment || ''),
-          tags: String(rRow.tags || ''),
-          createdAt: String(rRow.created_at),
-        }
-      : null,
-  };
+  const proposalsByOrder = new Map<number, Record<string, unknown>[]>();
+  for (const p of proposalsRes.rows) {
+    const oid = Number(p.order_id);
+    const list = proposalsByOrder.get(oid);
+    if (list) list.push(p);
+    else proposalsByOrder.set(oid, [p]);
+  }
+
+  const disputeByOrder = new Map<number, Record<string, unknown>>();
+  for (const d of disputesRes.rows) {
+    const oid = Number(d.order_id);
+    if (!disputeByOrder.has(oid)) disputeByOrder.set(oid, d);
+  }
+
+  const reviewByOrder = new Map<number, Record<string, unknown>>();
+  for (const r of reviewsRes.rows) {
+    const oid = Number(r.order_id);
+    if (!reviewByOrder.has(oid)) reviewByOrder.set(oid, r);
+  }
+
+  return rows.map((row) => {
+    const orderId = Number(row.id);
+    const dRow = disputeByOrder.get(orderId);
+    const rRow = reviewByOrder.get(orderId);
+
+    return {
+      id: orderId,
+      orderCode: String(row.order_code),
+      fulfillmentMode: row.fulfillment_mode as FulfillmentMode,
+      clientId: Number(row.client_id),
+      clientName: String(row.client_name || ''),
+      clientCity: String(row.client_city || ''),
+      jastiperId: Number(row.jastiper_id),
+      jastiperName: String(row.jastiper_name || ''),
+      jastiperVerified: Boolean(row.jastiper_verified),
+      tripId: row.trip_id ? Number(row.trip_id) : null,
+      catalogItemId: row.catalog_item_id ? Number(row.catalog_item_id) : null,
+      destinationCountry: String(row.destination_country || (row.fulfillment_mode === 'ready_indo' ? 'Indonesia' : '')),
+      destinationCity: String(row.destination_city || ''),
+      airportCode: String(row.airport_code || ''),
+      itemTitle: String(row.item_title),
+      itemNotes: String(row.item_notes || ''),
+      quantity: Number(row.quantity),
+      estWeightKg: Number(row.est_weight_kg),
+      currencyCode: row.currency_code as CurrencyCode,
+      foreignPrice: Number(row.foreign_price),
+      exchangeRateIdr: Number(row.exchange_rate_idr),
+      itemSubtotalIdr: Number(row.item_subtotal_idr),
+      jastipFeeIdr: Number(row.jastip_fee_idr),
+      escrowFeeIdr: Number(row.escrow_fee_idr),
+      domesticShippingIdr: Number(row.domestic_shipping_idr),
+      totalIdr: Number(row.total_idr),
+      paymentPlan: row.payment_plan as PaymentPlan,
+      paidAmountIdr: Number(row.paid_amount_idr),
+      remainingAmountIdr: Number(row.remaining_amount_idr),
+      dp50AmountIdr: Math.ceil(Number(row.total_idr) / 2),
+      status: row.status as OrderStatus,
+      escrowStatus: row.escrow_status as EscrowStatus,
+      paymentMethod: String(row.payment_method || ''),
+      receiptImageUrl: String(row.receipt_image_url || ''),
+      actualForeignPrice: row.actual_foreign_price !== null && row.actual_foreign_price !== undefined ? Number(row.actual_foreign_price) : null,
+      domesticCourier: String(row.domestic_courier || ''),
+      trackingNumber: String(row.tracking_number || ''),
+      shippingAddress: String(row.shipping_address || ''),
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+      events: (eventsByOrder.get(orderId) ?? []).map((ev) => ({
+        id: Number(ev.id),
+        actorRole: String(ev.actor_role),
+        eventType: String(ev.event_type),
+        note: String(ev.note || ''),
+        createdAt: String(ev.created_at),
+      })),
+      proposals: (proposalsByOrder.get(orderId) ?? []).map((p) => ({
+        id: Number(p.id),
+        orderId: Number(p.order_id),
+        proposalType: String(p.proposal_type),
+        proposedTitle: String(p.proposed_title || ''),
+        proposedForeignPrice:
+          p.proposed_foreign_price !== null && p.proposed_foreign_price !== undefined
+            ? Number(p.proposed_foreign_price)
+            : null,
+        reason: String(p.reason || ''),
+        photoUrl: String(p.photo_url || ''),
+        status: String(p.status),
+        createdAt: String(p.created_at),
+        resolvedAt: p.resolved_at ? String(p.resolved_at) : null,
+      })),
+      dispute: dRow
+        ? {
+            id: Number(dRow.id),
+            orderId: Number(dRow.order_id),
+            openedById: Number(dRow.opened_by_id),
+            category: String(dRow.category),
+            description: String(dRow.description),
+            evidenceImageUrl: String(dRow.evidence_image_url || ''),
+            jastiperResponse: String(dRow.jastiper_response || ''),
+            resolution: String(dRow.resolution),
+            createdAt: String(dRow.created_at),
+            resolvedAt: dRow.resolved_at ? String(dRow.resolved_at) : null,
+          }
+        : null,
+      review: rRow
+        ? {
+            id: Number(rRow.id),
+            orderId: Number(rRow.order_id),
+            tripId: rRow.trip_id ? Number(rRow.trip_id) : null,
+            clientId: Number(rRow.client_id),
+            jastiperId: Number(rRow.jastiper_id),
+            rating: Number(rRow.rating),
+            comment: String(rRow.comment || ''),
+            tags: String(rRow.tags || ''),
+            createdAt: String(rRow.created_at),
+          }
+        : null,
+    };
+  });
+}
+
+async function serializeOrder(db: Db, row: Record<string, unknown>) {
+  const [serialized] = await serializeOrdersBatch(db, [row]);
+  return serialized;
 }
 
 async function getOrderWithJoins(db: Db, orderId: number): Promise<Record<string, unknown> | undefined> {
@@ -176,7 +224,7 @@ export function createOrdersRouter(db: Db): Router {
       [user.id, user.id],
     );
 
-    const orders = await Promise.all(result.rows.map((row) => serializeOrder(db, row)));
+    const orders = await serializeOrdersBatch(db, result.rows);
     res.json({ orders });
   });
 
