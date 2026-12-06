@@ -486,6 +486,18 @@ export function createOrdersRouter(db: Db): Router {
       return;
     }
 
+    const pendingProp = await db.query(
+      `SELECT id FROM order_proposals WHERE order_id = $1 AND status = 'pending' LIMIT 1`,
+      [orderId],
+    );
+    if (pendingProp.rows.length > 0) {
+      res.status(409).json({
+        error:
+          'Upload struk terkunci sementara karena ada update kondisi toko yang menunggu respons Penitip.',
+      });
+      return;
+    }
+
     try {
       const next = transitionOrder(toSnapshot(row), {
         type: 'UPLOAD_RECEIPT',
@@ -497,12 +509,24 @@ export function createOrdersRouter(db: Db): Router {
           ? Number(actualForeignPrice)
           : Number(row.foreign_price);
 
-      await db.query(
+      const updatedReceipt = await db.query(
         `UPDATE orders
          SET status = $1, receipt_image_url = $2, actual_foreign_price = $3, updated_at = NOW()
-         WHERE id = $4`,
+         WHERE id = $4
+           AND status = 'PURCHASING'
+           AND NOT EXISTS (
+             SELECT 1 FROM order_proposals WHERE order_id = $4 AND status = 'pending'
+           )
+         RETURNING id`,
         [next.nextStatus, validatedDataUrl, actualPrice, orderId],
       );
+      if (updatedReceipt.rows.length === 0) {
+        res.status(409).json({
+          error:
+            'Upload struk terkunci sementara karena ada update kondisi toko yang menunggu respons Penitip.',
+        });
+        return;
+      }
 
       const eventNote =
         row.fulfillment_mode === 'po_handcarry'
@@ -757,18 +781,37 @@ export function createOrdersRouter(db: Db): Router {
 
     const reason = String(body.reason || '').trim();
 
-    // Mark any prior pending proposals as declined so only one active proposal exists
-    await db.query(
-      `UPDATE order_proposals SET status = 'declined', resolved_at = NOW() WHERE order_id = $1 AND status = 'pending'`,
+    // Prevent sending multiple concurrent pending store updates
+    const existingPending = await db.query(
+      `SELECT id FROM order_proposals WHERE order_id = $1 AND status = 'pending' LIMIT 1`,
       [orderId],
     );
+    if (existingPending.rows.length > 0) {
+      res.status(409).json({
+        error:
+          'Sudah ada update kondisi toko yang menunggu respons Penitip. Batalkan update sebelumnya terlebih dahulu jika ingin mengubahnya.',
+      });
+      return;
+    }
 
-    const inserted = await db.query<Record<string, unknown>>(
-      `INSERT INTO order_proposals (order_id, proposal_type, proposed_title, proposed_foreign_price, reason, photo_url)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [orderId, proposalType, proposedTitle, proposedForeignPrice, reason, photoUrl],
-    );
+    let inserted;
+    try {
+      inserted = await db.query<Record<string, unknown>>(
+        `INSERT INTO order_proposals (order_id, proposal_type, proposed_title, proposed_foreign_price, reason, photo_url)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING *`,
+        [orderId, proposalType, proposedTitle, proposedForeignPrice, reason, photoUrl],
+      );
+    } catch (err) {
+      if ((err as { code?: string })?.code === '23505') {
+        res.status(409).json({
+          error:
+            'Sudah ada update kondisi toko yang menunggu respons Penitip. Batalkan update sebelumnya terlebih dahulu jika ingin mengubahnya.',
+        });
+        return;
+      }
+      throw err;
+    }
 
     const label =
       proposalType === 'OUT_OF_STOCK'
@@ -803,6 +846,46 @@ export function createOrdersRouter(db: Db): Router {
       order: await serializeOrder(db, (await getOrderWithJoins(db, orderId))!),
     });
   });
+
+  router.delete(
+    '/:id/proposals/:proposalId',
+    requireRole('jastiper'),
+    async (req: AuthedRequest, res) => {
+      const orderId = Number(req.params.id);
+      const proposalId = Number(req.params.proposalId);
+      const row = await getOrderWithJoins(db, orderId);
+      if (!row) {
+        res.status(404).json({ error: 'Pesanan tidak ditemukan.' });
+        return;
+      }
+      if (Number(row.jastiper_id) !== req.user!.id) {
+        res.status(403).json({ error: 'Pesanan ini bukan milik Anda.' });
+        return;
+      }
+
+      const updated = await db.query<Record<string, unknown>>(
+        `UPDATE order_proposals
+         SET status = 'withdrawn', resolved_at = NOW()
+         WHERE id = $1 AND order_id = $2 AND status = 'pending'
+         RETURNING *`,
+        [proposalId, orderId],
+      );
+      if (updated.rows.length === 0) {
+        res.status(409).json({
+          error: 'Update kondisi toko sudah tidak aktif atau sudah direspons Penitip.',
+        });
+        return;
+      }
+
+      await db.query(
+        `INSERT INTO order_events (order_id, actor_role, event_type, note)
+         VALUES ($1, 'jastiper', 'PROPOSAL_WITHDRAWN', $2)`,
+        [orderId, 'Jastiper membatalkan usulan update kondisi toko.'],
+      );
+
+      res.json({ order: await serializeOrder(db, (await getOrderWithJoins(db, orderId))!) });
+    },
+  );
 
   router.post(
     '/:id/proposals/:proposalId/respond',
@@ -841,10 +924,17 @@ export function createOrdersRouter(db: Db): Router {
       }
 
       const decision = req.body?.decision === 'accept' ? 'accept' : 'decline';
-      await db.query(
-        `UPDATE order_proposals SET status = $1, resolved_at = NOW() WHERE id = $2`,
-        [decision === 'accept' ? 'accepted' : 'declined', proposalId],
+      const claimed = await db.query(
+        `UPDATE order_proposals
+         SET status = $1, resolved_at = NOW()
+         WHERE id = $2 AND order_id = $3 AND status = 'pending'
+         RETURNING id`,
+        [decision === 'accept' ? 'accepted' : 'declined', proposalId, orderId],
       );
+      if (claimed.rows.length === 0) {
+        res.status(409).json({ error: 'Usulan ini sudah ditindaklanjuti atau dibatalkan sebelumnya.' });
+        return;
+      }
 
       if (decision === 'decline') {
         await db.query(

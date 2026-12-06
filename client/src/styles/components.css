@@ -1875,3 +1875,199 @@
     justify-content: center;
   }
 }
+
+
+/* ==========================================================================
+   Pending Store Proposal Indicator & Collapsible Order Activity Log
+   ========================================================================== */
+.pending-proposal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-top: 12px;
+  border-radius: var(--radius-md);
+  background: var(--status-amber-soft);
+  border: 1px solid var(--status-amber-border);
+  color: var(--ink-primary);
+}
+
+.pending-proposal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pending-proposal-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--status-amber);
+}
+
+.pending-proposal-detail {
+  font-size: 0.83rem;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+.activity-log-wrapper {
+  margin-top: 12px;
+  border-top: 1px dashed var(--border-hairline);
+  padding-top: 10px;
+}
+
+.activity-log-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.activity-log-toggle:hover {
+  background: var(--bg-paper);
+  color: var(--brand-teal);
+}
+
+.activity-log-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.activity-timeline {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 18px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.activity-timeline::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--border-hairline);
+}
+
+.activity-item {
+  position: relative;
+  padding-left: 8px;
+}
+
+.activity-dot {
+  position: absolute;
+  left: -16px;
+  top: 6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand-teal);
+  border: 2px solid var(--bg-surface);
+}
+
+.activity-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.activity-actor-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.activity-actor-badge.actor-jastiper {
+  background: var(--brand-teal-soft);
+  color: var(--brand-teal);
+}
+
+.activity-actor-badge.actor-client {
+  background: var(--accent-stamp-soft, #fee2e2);
+  color: var(--accent-stamp);
+}
+
+.activity-actor-badge.actor-system {
+  background: var(--bg-paper);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-hairline);
+}
+
+.activity-title {
+  font-size: 0.85rem;
+  color: var(--ink-primary);
+}
+
+.activity-time {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  margin-left: auto;
+}
+
+.activity-note {
+  font-size: 0.82rem;
+  color: var(--ink-secondary);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.activity-thumb-link {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+.activity-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+}
+
+.activity-thumb-btn {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.activity-thumb.is-expanded {
+  width: 240px;
+  height: auto;
+  max-height: 260px;
+  object-fit: contain;
+}

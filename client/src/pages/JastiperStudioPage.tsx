@@ -27,6 +27,7 @@ import {
   type StudioOrderFilter,
 } from '../utils/orderGrouping';
 import { OrderTimeline } from '../components/OrderTimeline';
+import { OrderActivityLog } from '../components/OrderActivityLog';
 import { ReceiptUploadModal } from '../components/ReceiptUploadModal';
 import { EditTripModal } from '../components/EditTripModal';
 import { CatalogManagerModal } from '../components/CatalogManagerModal';
@@ -164,6 +165,20 @@ export function JastiperStudioPage({
       } else {
         setError((err as Error).message);
       }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleWithdrawProposal = async (orderId: number, proposalId: number) => {
+    setError('');
+    setBusyId(orderId);
+    try {
+      await api.withdrawProposal(orderId, proposalId);
+      onNotify('Update kondisi toko dibatalkan. Anda dapat mengirim update baru atau mengunggah struk.');
+      onRefresh();
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setBusyId(null);
     }
@@ -534,6 +549,12 @@ export function JastiperStudioPage({
             })()}
           </div>
 
+          {error && shipTargets.length === 0 && !showCreateTrip && (
+            <div className="alert-error" style={{ marginBottom: 14 }}>
+              {error}
+            </div>
+          )}
+
           {jastiperOrders.length === 0 ? (
             <div className="empty-state">
               <strong>Belum ada pesanan masuk</strong>
@@ -697,6 +718,12 @@ export function JastiperStudioPage({
                                           order.remainingAmountIdr > 0 ||
                                           order.escrowStatus === 'DP_HELD';
                                         const canShipNow = isOrderReadyToShip(order);
+                                        const pendingProposal =
+                                          order.status === 'PURCHASING'
+                                            ? (order.proposals?.find(
+                                                (p) => p.status === 'pending',
+                                              ) ?? null)
+                                            : null;
 
                                         return (
                                           <article key={order.id} className="order-card">
@@ -813,6 +840,40 @@ export function JastiperStudioPage({
                                               </div>
                                             )}
 
+                                            {pendingProposal && (
+                                              <div className="pending-proposal-banner" role="status">
+                                                <div className="pending-proposal-info">
+                                                  <span className="pending-proposal-title">
+                                                    <AlertCircle size={15} />
+                                                    Update Kondisi Toko Terkirim — Menunggu Respons Penitip
+                                                  </span>
+                                                  <p className="pending-proposal-detail">
+                                                    {pendingProposal.proposalType === 'OUT_OF_STOCK'
+                                                      ? 'Usulan: Barang habis di toko (refund penuh).'
+                                                      : pendingProposal.proposalType === 'SUBSTITUTE_ITEM'
+                                                        ? `Usulan pengganti: ${pendingProposal.proposedTitle}${pendingProposal.proposedForeignPrice ? ` (${pendingProposal.proposedForeignPrice} ${order.currencyCode})` : ''}.`
+                                                        : `Usulan harga baru: ${pendingProposal.proposedForeignPrice} ${order.currencyCode}.`}
+                                                    {pendingProposal.reason
+                                                      ? ` Alasan: ${pendingProposal.reason}`
+                                                      : ''}
+                                                  </p>
+                                                </div>
+                                                <button
+                                                  type="button"
+                                                  className="btn btn-danger-outline btn-sm"
+                                                  disabled={busyId === order.id}
+                                                  onClick={() =>
+                                                    handleWithdrawProposal(
+                                                      order.id,
+                                                      pendingProposal.id,
+                                                    )
+                                                  }
+                                                >
+                                                  Batalkan Update
+                                                </button>
+                                              </div>
+                                            )}
+
                                             <div className="order-actions-row">
                                               <span
                                                 style={{
@@ -841,15 +902,29 @@ export function JastiperStudioPage({
                                                     <button
                                                       type="button"
                                                       className="btn btn-outline btn-sm"
+                                                      disabled={Boolean(pendingProposal)}
+                                                      title={
+                                                        pendingProposal
+                                                          ? 'Sudah ada update kondisi toko yang menunggu respons Penitip'
+                                                          : undefined
+                                                      }
                                                       onClick={() => setProposalTarget(order)}
                                                     >
                                                       <AlertCircle size={15} />
-                                                      Info Toko / Harga
+                                                      {pendingProposal
+                                                        ? 'Update Terkirim (Menunggu)'
+                                                        : 'Info Toko / Harga'}
                                                     </button>
                                                     <button
                                                       type="button"
                                                       className={
                                                         isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'
+                                                      }
+                                                      disabled={Boolean(pendingProposal)}
+                                                      title={
+                                                        pendingProposal
+                                                          ? 'Terkunci sementara sampai Penitip merespons update kondisi toko'
+                                                          : undefined
                                                       }
                                                       onClick={() => setReceiptTarget(order)}
                                                     >
@@ -903,6 +978,8 @@ export function JastiperStudioPage({
                                                   )}
                                               </div>
                                             </div>
+
+                                            <OrderActivityLog order={order} />
                                           </article>
                                         );
                                       })}

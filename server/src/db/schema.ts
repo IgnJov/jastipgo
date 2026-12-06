@@ -142,7 +142,7 @@ export async function initSchema(db: Db): Promise<void> {
       proposed_foreign_price DOUBLE PRECISION,
       reason TEXT NOT NULL DEFAULT '',
       photo_url TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       resolved_at TIMESTAMPTZ
     )`,
@@ -173,5 +173,29 @@ export async function initSchema(db: Db): Promise<void> {
 
   for (const sql of statements) {
     await db.query(sql);
+  }
+
+  // Real PostgreSQL-only idempotent upgrades (pg-mem has a partial-index UPDATE bug)
+  if (process.env.DATABASE_URL) {
+    try {
+      const constraintRes = await db.query<{ def: string }>(
+        `SELECT pg_get_constraintdef(oid) AS def
+         FROM pg_constraint
+         WHERE conname = 'order_proposals_status_check'
+         LIMIT 1`,
+      );
+      const def = constraintRes.rows[0]?.def || '';
+      if (def && !def.includes('withdrawn')) {
+        await db.query(`ALTER TABLE order_proposals DROP CONSTRAINT IF EXISTS order_proposals_status_check`);
+        await db.query(
+          `ALTER TABLE order_proposals ADD CONSTRAINT order_proposals_status_check CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn'))`,
+        );
+      }
+      await db.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS order_proposals_one_pending_per_order ON order_proposals (order_id) WHERE status = 'pending'`,
+      );
+    } catch {
+      // Ignore if database does not expose pg_constraint
+    }
   }
 }

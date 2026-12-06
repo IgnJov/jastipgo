@@ -231,6 +231,11 @@ export const api = {
       body: JSON.stringify({ decision }),
     }),
 
+  withdrawProposal: (orderId: number, proposalId: number) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/proposals/${proposalId}`, {
+      method: 'DELETE',
+    }),
+
   openDispute: (
     orderId: number,
     payload: {

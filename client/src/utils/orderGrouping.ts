@@ -29,7 +29,14 @@ export interface JastipOrderGroup {
   defaultExpanded: boolean;
 }
 
+export function hasPendingStoreProposal(order: Order): boolean {
+  return Boolean(order.proposals?.some((p) => p.status === 'pending'));
+}
+
 export function isOrderReadyToShip(order: Order): boolean {
+  if (hasPendingStoreProposal(order)) {
+    return false;
+  }
   const waitingForDpSettlement =
     order.remainingAmountIdr > 0 || order.escrowStatus === 'DP_HELD';
   if (waitingForDpSettlement || order.escrowStatus !== 'HELD') {
@@ -42,6 +49,9 @@ export function isOrderReadyToShip(order: Order): boolean {
 }
 
 export function classifyOrderFilter(order: Order): Exclude<StudioOrderFilter, 'all'> {
+  if (order.status === 'PURCHASING' && hasPendingStoreProposal(order)) {
+    return 'waiting';
+  }
   if (
     order.status === 'PENDING_CONFIRMATION' ||
     order.status === 'PURCHASING' ||

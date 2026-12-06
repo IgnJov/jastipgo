@@ -96,7 +96,7 @@ export interface OrderProposal {
   proposedForeignPrice: number | null;
   reason: string;
   photoUrl: string;
-  status: 'pending' | 'accepted' | 'declined';
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn';
   createdAt: string;
   resolvedAt: string | null;
 }

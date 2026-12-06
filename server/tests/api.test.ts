@@ -835,16 +835,23 @@ describe('JastipGo Full-Stack API Integration', () => {
     expect(acceptDrop.body.order.remainingAmountIdr).toBe(0);
     expect(acceptDrop.body.order.escrowStatus).toBe('HELD');
 
-    // Stale proposal cannot be accepted once order moves out of PURCHASING
+    // Receipt upload is locked while a proposal is pending; once withdrawn, client cannot accept the stale proposal
     const staleProp = await request(app)
       .post(`/api/orders/${o3Id}/proposals`)
       .set('Authorization', `Bearer ${jastiper.body.token}`)
       .send({ proposalType: 'OUT_OF_STOCK', reason: 'Test stale' });
     const stalePropId = staleProp.body.proposal.id;
-    await request(app)
+    const lockedReceipt = await request(app)
       .post(`/api/orders/${o3Id}/receipt`)
       .set('Authorization', `Bearer ${jastiper.body.token}`)
       .send({ imageDataUrl: TINY_PNG_DATA_URL });
+    expect(lockedReceipt.status).toBe(409);
+
+    const withdrawStale = await request(app)
+      .delete(`/api/orders/${o3Id}/proposals/${stalePropId}`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`);
+    expect(withdrawStale.status).toBe(200);
+
     const acceptStale = await request(app)
       .post(`/api/orders/${o3Id}/proposals/${stalePropId}/respond`)
       .set('Authorization', `Bearer ${client.body.token}`)
@@ -984,4 +991,115 @@ describe('JastipGo Full-Stack API Integration', () => {
     const reqSortFee = await request(app).get('/api/requests?sort=highest_fee');
     expect(reqSortFee.body.requests[0].id).toBe(r2.body.request.id);
   });
+
+  it('blocks duplicate pending store proposals (409), locks receipt upload while pending, and allows withdrawing pending proposal', async () => {
+    const jastiper = await registerUser({
+      name: 'Jastiper Lock Test',
+      email: 'jastiper-lock@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta',
+    });
+    const client = await registerUser({
+      name: 'Client Lock Test',
+      email: 'client-lock@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Bandung',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Tokyo Lock Test',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 110,
+        feeType: 'flat',
+        feeValue: 50000,
+        baggageTotalKg: 20,
+      });
+    expect(tripRes.status).toBe(201);
+
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId: tripRes.body.trip.id,
+        itemTitle: 'Shiseido Sunscreen',
+        quantity: 1,
+        estWeightKg: 0.5,
+        foreignPrice: 3000,
+        shippingAddress: 'Jl. Dago No. 1, Bandung',
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.order.id;
+
+    await request(app)
+      .post(`/api/orders/${orderId}/confirm`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`);
+    await request(app)
+      .post(`/api/orders/${orderId}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'full' });
+
+    // 1. First store proposal succeeds
+    const p1 = await request(app)
+      .post(`/api/orders/${orderId}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        proposalType: 'PRICE_CHANGE',
+        proposedForeignPrice: 3500,
+        reason: 'Harga naik di toko',
+      });
+    expect(p1.status).toBe(201);
+    const proposalId = p1.body.proposal.id;
+
+    // 2. Second store proposal while first is still pending -> 409 Conflict
+    const p2 = await request(app)
+      .post(`/api/orders/${orderId}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        proposalType: 'PRICE_CHANGE',
+        proposedForeignPrice: 3800,
+        reason: 'Double update',
+      });
+    expect(p2.status).toBe(409);
+
+    // 3. Receipt upload while proposal is pending -> 409 Conflict
+    const tinyPng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const receiptBlocked = await request(app)
+      .post(`/api/orders/${orderId}/receipt`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ imageDataUrl: tinyPng, actualForeignPrice: 3500 });
+    expect(receiptBlocked.status).toBe(409);
+
+    // 4. Jastiper withdraws pending proposal -> 200 & logs PROPOSAL_WITHDRAWN
+    const withdrawRes = await request(app)
+      .delete(`/api/orders/${orderId}/proposals/${proposalId}`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`);
+    expect(withdrawRes.status).toBe(200);
+    expect(withdrawRes.body.order.proposals[0].status).toBe('withdrawn');
+    expect(
+      withdrawRes.body.order.events.some((ev: { eventType: string }) => ev.eventType === 'PROPOSAL_WITHDRAWN'),
+    ).toBe(true);
+
+    // 5. After withdrawing, Jastiper can upload receipt normally
+    const receiptOk = await request(app)
+      .post(`/api/orders/${orderId}/receipt`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ imageDataUrl: tinyPng, actualForeignPrice: 3000 });
+    expect(receiptOk.status).toBe(200);
+    expect(receiptOk.body.order.status).toBe('IN_TRANSIT');
+  });
 });
+

@@ -16,6 +16,7 @@ import { api } from '../api/client';
 import type { Order, User } from '../types';
 import { formatForeign, formatIDR } from '../utils/format';
 import { OrderTimeline } from '../components/OrderTimeline';
+import { OrderActivityLog } from '../components/OrderActivityLog';
 import { EscrowCheckoutModal } from '../components/EscrowCheckoutModal';
 import { DisputeModal } from '../components/DisputeModal';
 import { ReviewModal } from '../components/ReviewModal';
@@ -440,6 +441,8 @@ export function OrdersPage({
                     )}
                   </div>
                 </div>
+
+                <OrderActivityLog order={order} />
               </article>
             );
           })}
