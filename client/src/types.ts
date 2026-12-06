@@ -1,4 +1,5 @@
 export type FulfillmentMode = 'po_handcarry' | 'ready_indo';
+export type TripStatus = 'open' | 'closed' | 'in_transit' | 'completed';
 
 export type CurrencyCode = 'IDR' | 'JPY' | 'KRW' | 'SGD' | 'THB' | 'EUR' | 'USD' | 'GBP';
 export type FeeType = 'flat' | 'percent' | 'per_kg';
@@ -67,7 +68,7 @@ export interface Trip {
   acceptedCategories: string;
   notes: string;
   coverImage: string;
-  status: string;
+  status: TripStatus;
   catalogItems: CatalogItem[];
 }
 
@@ -127,6 +128,7 @@ export interface Order {
   jastiperName: string;
   jastiperVerified: boolean;
   tripId: number | null;
+  catalogItemId?: number | null;
   destinationCountry: string;
   destinationCity: string;
   airportCode: string;

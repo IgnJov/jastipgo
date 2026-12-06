@@ -96,6 +96,7 @@ export async function initSchema(db: Db): Promise<void> {
       jastiper_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL,
       custom_request_id INTEGER REFERENCES custom_requests(id) ON DELETE SET NULL,
+      catalog_item_id INTEGER REFERENCES trip_catalog_items(id) ON DELETE SET NULL,
       item_title TEXT NOT NULL,
       item_notes TEXT NOT NULL DEFAULT '',
       quantity INTEGER NOT NULL DEFAULT 1,
@@ -122,6 +123,7 @@ export async function initSchema(db: Db): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS catalog_item_id INTEGER REFERENCES trip_catalog_items(id) ON DELETE SET NULL`,
     `CREATE TABLE IF NOT EXISTS order_events (
       id SERIAL PRIMARY KEY,
       order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

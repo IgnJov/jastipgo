@@ -13,6 +13,7 @@ import {
   type OrderStatus,
   type PaymentPlan,
 } from '../domain/orderStateMachine.js';
+import { validateImageDataUrl } from '../utils/imageValidation.js';
 
 async function generateOrderCode(db: Db): Promise<string> {
   const now = new Date();
@@ -40,6 +41,7 @@ async function serializeOrder(db: Db, row: Record<string, unknown>) {
     jastiperName: String(row.jastiper_name || ''),
     jastiperVerified: Boolean(row.jastiper_verified),
     tripId: row.trip_id ? Number(row.trip_id) : null,
+    catalogItemId: row.catalog_item_id ? Number(row.catalog_item_id) : null,
     destinationCountry: String(row.destination_country || (row.fulfillment_mode === 'ready_indo' ? 'Indonesia' : '')),
     destinationCity: String(row.destination_city || ''),
     airportCode: String(row.airport_code || ''),
@@ -107,19 +109,6 @@ function toSnapshot(row: Record<string, unknown>): OrderSnapshot {
   };
 }
 
-// Serverless-safe receipt image validator (stores base64 data URL directly in Neon Postgres TEXT column)
-function validateImageDataUrl(dataUrl: string): string {
-  const match = /^data:(image\/(png|jpeg|jpg|webp));base64,(.+)$/.exec(dataUrl);
-  if (!match) {
-    throw new Error('Format gambar struk harus berupa PNG, JPG, atau WEBP.');
-  }
-  const buffer = Buffer.from(match[3], 'base64');
-  if (buffer.length > 1024 * 1024) {
-    throw new Error('Ukuran gambar struk maksimal 1 MB untuk penyimpanan cloud.');
-  }
-  return dataUrl;
-}
-
 export function createOrdersRouter(db: Db): Router {
   const router = Router();
 
@@ -171,6 +160,31 @@ export function createOrdersRouter(db: Db): Router {
       return;
     }
 
+    let catalogItemId: number | null = null;
+    if (body.catalogItemId !== undefined && body.catalogItemId !== null && body.catalogItemId !== '') {
+      const parsedCatalogId = Number(body.catalogItemId);
+      const catalogRes = await db.query(
+        'SELECT * FROM trip_catalog_items WHERE id = $1 AND trip_id = $2',
+        [parsedCatalogId, tripId],
+      );
+      const catalogItem = catalogRes.rows[0];
+      if (!catalogItem) {
+        res.status(404).json({ error: 'Item katalog tidak ditemukan pada listing ini.' });
+        return;
+      }
+      const availableStock = Number(catalogItem.stock_qty);
+      if (availableStock < quantity) {
+        res.status(400).json({
+          error:
+            availableStock <= 0
+              ? 'Stok item katalog ini sudah habis.'
+              : `Stok item katalog tidak mencukupi (tersisa ${availableStock}).`,
+        });
+        return;
+      }
+      catalogItemId = parsedCatalogId;
+    }
+
     const totalRequestedKg = Number((estWeightKg * quantity).toFixed(2));
     const remainingKg = Number(trip.baggage_total_kg) - Number(trip.baggage_used_kg);
     if (totalRequestedKg > remainingKg + 0.001) {
@@ -196,12 +210,12 @@ export function createOrdersRouter(db: Db): Router {
     const orderCode = await generateOrderCode(db);
     const inserted = await db.query<{ id: number }>(
       `INSERT INTO orders (
-        order_code, fulfillment_mode, client_id, jastiper_id, trip_id,
+        order_code, fulfillment_mode, client_id, jastiper_id, trip_id, catalog_item_id,
         item_title, item_notes, quantity, est_weight_kg, currency_code, foreign_price,
         exchange_rate_idr, item_subtotal_idr, jastip_fee_idr, escrow_fee_idr,
         domestic_shipping_idr, total_idr, payment_plan, paid_amount_idr, remaining_amount_idr,
         status, escrow_status, shipping_address
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'full',0,$18,'PENDING_CONFIRMATION','UNPAID',$19)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'full',0,$19,'PENDING_CONFIRMATION','UNPAID',$20)
       RETURNING id`,
       [
         orderCode,
@@ -209,6 +223,7 @@ export function createOrdersRouter(db: Db): Router {
         user.id,
         Number(trip.jastiper_id),
         tripId,
+        catalogItemId,
         itemTitle,
         String(body.itemNotes || ''),
         quantity,
@@ -299,6 +314,27 @@ export function createOrdersRouter(db: Db): Router {
         actorRole: 'client',
         paymentPlan,
       });
+
+      if (row.catalog_item_id) {
+        const catRes = await db.query<{ stock_qty: number | string }>(
+          'SELECT stock_qty FROM trip_catalog_items WHERE id = $1',
+          [Number(row.catalog_item_id)],
+        );
+        const currentStock = catRes.rows[0] ? Number(catRes.rows[0].stock_qty) : null;
+        if (currentStock !== null && currentStock < Number(row.quantity)) {
+          res.status(409).json({
+            error: 'Maaf, stok item katalog ini sudah habis sebelum pembayaran dikonfirmasi.',
+          });
+          return;
+        }
+        if (currentStock !== null) {
+          const nextStock = Math.max(0, currentStock - Number(row.quantity));
+          await db.query(
+            'UPDATE trip_catalog_items SET stock_qty = $1 WHERE id = $2',
+            [nextStock, Number(row.catalog_item_id)],
+          );
+        }
+      }
 
       await db.query(
         `UPDATE orders

@@ -1,4 +1,4 @@
-import type { CustomRequest, Order, Trip, User } from '../types';
+import type { CatalogItem, CustomRequest, Order, Trip, User } from '../types';
 
 const TOKEN_STORAGE_KEY = 'jastipgo_auth_token';
 
@@ -70,6 +70,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  updateTrip: (tripId: number, payload: Record<string, unknown>) =>
+    apiFetch<{ trip: Trip }>(`/api/trips/${tripId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteTrip: (tripId: number) =>
+    apiFetch<{ ok: boolean; deletedTripId: number }>(`/api/trips/${tripId}`, {
+      method: 'DELETE',
+    }),
+
+  addCatalogItem: (tripId: number, payload: Record<string, unknown>) =>
+    apiFetch<{ item: CatalogItem; trip: Trip }>(`/api/trips/${tripId}/catalog`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateCatalogItem: (tripId: number, itemId: number, payload: Record<string, unknown>) =>
+    apiFetch<{ item: CatalogItem; trip: Trip }>(`/api/trips/${tripId}/catalog/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteCatalogItem: (tripId: number, itemId: number) =>
+    apiFetch<{ ok: boolean; deletedItemId: number; trip: Trip }>(
+      `/api/trips/${tripId}/catalog/${itemId}`,
+      {
+        method: 'DELETE',
+      },
+    ),
 
   // Custom Requests
   listRequests: (params: { mode?: string; country?: string } = {}) => {

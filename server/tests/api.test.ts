@@ -410,4 +410,201 @@ describe('JastipGo Full-Stack API Integration', () => {
     expect(accept.body.order.status).toBe('AWAITING_PAYMENT');
     expect(accept.body.order.itemTitle).toBe('Torriden DIVE-IN Serum 50ml');
   });
+
+  it('supports full trip edit, catalog CRUD with image validation, payment-confirmed stock decrement, and delete guard', async () => {
+    const owner = await registerUser({
+      name: 'Budi Owner',
+      email: 'budi-owner@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+    const otherJastiper = await registerUser({
+      name: 'Rina Other',
+      email: 'rina-other@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Bandung',
+    });
+    const client = await registerUser({
+      name: 'Siti Buyer',
+      email: 'siti-buyer@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Jakarta Pusat',
+    });
+
+    const createRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta Selatan',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 110,
+        feeType: 'flat',
+        feeValue: 65000,
+        baggageTotalKg: 20,
+        notes: 'Initial note',
+      });
+    expect(createRes.status).toBe(201);
+    const tripId = createRes.body.trip.id;
+
+    // Non-owner cannot edit trip
+    const forbiddenEdit = await request(app)
+      .patch(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${otherJastiper.body.token}`)
+      .send({ notes: 'Hacked' });
+    expect(forbiddenEdit.status).toBe(403);
+
+    // Owner performs full edit
+    const editRes = await request(app)
+      .patch(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({
+        status: 'open',
+        baggageTotalKg: 25,
+        closePoDate: '2026-12-21',
+        exchangeRateIdr: 115,
+        feeValue: 75000,
+        notes: 'Updated Tokyo Ginza route',
+      });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.trip.baggageTotalKg).toBe(25);
+    expect(editRes.body.trip.closePoDate).toBe('2026-12-21');
+    expect(editRes.body.trip.exchangeRateIdr).toBe(115);
+    expect(editRes.body.trip.feeValue).toBe(75000);
+    expect(editRes.body.trip.notes).toBe('Updated Tokyo Ginza route');
+
+    // Catalog CRUD: invalid image rejected
+    const badImgRes = await request(app)
+      .post(`/api/trips/${tripId}/catalog`)
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({
+        title: 'Matcha Uji',
+        foreignPrice: 2500,
+        imageUrl: 'javascript:alert(1)',
+      });
+    expect(badImgRes.status).toBe(400);
+
+    // Add catalog item with base64 PNG
+    const addCatRes = await request(app)
+      .post(`/api/trips/${tripId}/catalog`)
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({
+        title: 'Uji Matcha Ceremonial',
+        category: 'Snack & Tea',
+        foreignPrice: 2400,
+        estWeightKg: 0.4,
+        stockQty: 5,
+        imageUrl: TINY_PNG_DATA_URL,
+        description: 'Langsung dari Kyoto',
+      });
+    expect(addCatRes.status).toBe(201);
+    const itemId = addCatRes.body.item.id;
+    expect(addCatRes.body.trip.catalogItems).toHaveLength(1);
+
+    // Edit catalog item
+    const editCatRes = await request(app)
+      .patch(`/api/trips/${tripId}/catalog/${itemId}`)
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({ foreignPrice: 2600, stockQty: 4 });
+    expect(editCatRes.status).toBe(200);
+    expect(editCatRes.body.item.foreignPrice).toBe(2600);
+    expect(editCatRes.body.item.stockQty).toBe(4);
+
+    // Client ordering > stockQty is rejected
+    const tooManyRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId: itemId,
+        itemTitle: 'Uji Matcha Ceremonial',
+        quantity: 6,
+        estWeightKg: 0.4,
+        foreignPrice: 2600,
+        shippingAddress: 'Jakarta',
+      });
+    expect(tooManyRes.status).toBe(400);
+
+    // Client orders quantity 2 -> stock remains 4 until paid
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId: itemId,
+        itemTitle: 'Uji Matcha Ceremonial',
+        quantity: 2,
+        estWeightKg: 0.4,
+        foreignPrice: 2600,
+        shippingAddress: 'Jakarta',
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.order.id;
+
+    const tripBeforePay = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripBeforePay.body.trip.catalogItems[0].stockQty).toBe(4);
+
+    // Delete trip blocked while active order exists (409)
+    const blockedDelete = await request(app)
+      .delete(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${owner.body.token}`);
+    expect(blockedDelete.status).toBe(409);
+
+    // Confirm + Pay DP 50% -> decrements stock from 4 to 2
+    await request(app)
+      .post(`/api/orders/${orderId}/confirm`)
+      .set('Authorization', `Bearer ${owner.body.token}`);
+    const payRes = await request(app)
+      .post(`/api/orders/${orderId}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'dp_50' });
+    expect(payRes.status).toBe(200);
+
+    const tripAfterPay = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripAfterPay.body.trip.catalogItems[0].stockQty).toBe(2);
+
+    // Settle remaining 50% -> does NOT decrement stock again
+    const settleRes = await request(app)
+      .post(`/api/orders/${orderId}/settle`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS' });
+    expect(settleRes.status).toBe(200);
+
+    const tripAfterSettle = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripAfterSettle.body.trip.catalogItems[0].stockQty).toBe(2);
+
+    // Delete catalog item works
+    const delCatRes = await request(app)
+      .delete(`/api/trips/${tripId}/catalog/${itemId}`)
+      .set('Authorization', `Bearer ${owner.body.token}`);
+    expect(delCatRes.status).toBe(200);
+    expect(delCatRes.body.trip.catalogItems).toHaveLength(0);
+
+    // Create another empty trip and delete it cleanly
+    const tempTripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${owner.body.token}`)
+      .send({
+        fulfillmentMode: 'ready_indo',
+        originCity: 'Bandung',
+        notes: 'Temp Ready Indo',
+      });
+    const tempTripId = tempTripRes.body.trip.id;
+    const delTripRes = await request(app)
+      .delete(`/api/trips/${tempTripId}`)
+      .set('Authorization', `Bearer ${owner.body.token}`);
+    expect(delTripRes.status).toBe(200);
+
+    const missingTrip = await request(app).get(`/api/trips/${tempTripId}`);
+    expect(missingTrip.status).toBe(404);
+  });
 });

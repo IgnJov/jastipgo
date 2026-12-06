@@ -28,7 +28,7 @@ export function TripDetailModal({
   onOrderCreated,
 }: TripDetailModalProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
-  const firstItem = trip.catalogItems[0] || null;
+  const firstItem = trip.catalogItems.find((c) => c.stockQty > 0) || null;
 
   const [selectedCatalogId, setSelectedCatalogId] = useState<number | null>(
     firstItem ? firstItem.id : null,
@@ -47,11 +47,18 @@ export function TripDetailModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const selectedCatalogItem =
+    selectedCatalogId !== null
+      ? trip.catalogItems.find((c) => c.id === selectedCatalogId) || null
+      : null;
+
   const handleSelectCatalog = (item: CatalogItem) => {
+    if (item.stockQty <= 0) return;
     setSelectedCatalogId(item.id);
     setItemTitle(item.title);
     setForeignPrice(item.foreignPrice);
     setEstWeightKg(item.estWeightKg);
+    setQuantity((q) => Math.min(q, Math.max(1, item.stockQty)));
   };
 
   const estimate = computeLocalEstimate({
@@ -82,6 +89,7 @@ export function TripDetailModal({
     try {
       await api.createOrder({
         tripId: trip.id,
+        catalogItemId: selectedCatalogId,
         itemTitle,
         itemNotes,
         quantity,
@@ -143,34 +151,45 @@ export function TripDetailModal({
               Pilih dari Etalase Jastiper (atau isi barang custom di bawah)
             </strong>
             <div className="catalog-list">
-              {trip.catalogItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`catalog-option ${selectedCatalogId === item.id ? 'selected' : ''}`}
-                  onClick={() => handleSelectCatalog(item)}
-                >
-                  {item.imageUrl && <img src={item.imageUrl} alt={item.title} />}
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        fontSize: '0.88rem',
-                        color: 'var(--ink-primary)',
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      {item.title}
+              {trip.catalogItems.map((item) => {
+                const isOutOfStock = item.stockQty <= 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={isOutOfStock}
+                    className={`catalog-option ${selectedCatalogId === item.id ? 'selected' : ''} ${
+                      isOutOfStock ? 'out-of-stock' : ''
+                    }`}
+                    onClick={() => handleSelectCatalog(item)}
+                  >
+                    {item.imageUrl && <img src={item.imageUrl} alt={item.title} />}
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: '0.88rem',
+                          color: 'var(--ink-primary)',
+                          lineHeight: 1.25,
+                        }}
+                      >
+                        {item.title}
+                      </div>
+                      <div className="mono" style={{ fontSize: '0.82rem', color: 'var(--brand-teal)', marginTop: 3 }}>
+                        {formatForeign(item.foreignPrice, trip.currencyCode)}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: isOutOfStock ? 'var(--brand-coral)' : 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                        {isOutOfStock ? (
+                          <span className="badge badge-danger">Habis</span>
+                        ) : (
+                          <span>Stok {item.stockQty}</span>
+                        )}
+                        <span>· {item.estWeightKg} kg</span>
+                      </div>
                     </div>
-                    <div className="mono" style={{ fontSize: '0.82rem', color: 'var(--brand-teal)', marginTop: 3 }}>
-                      {formatForeign(item.foreignPrice, trip.currencyCode)}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                      Stok {item.stockQty} · {item.estWeightKg} kg
-                    </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -214,6 +233,7 @@ export function TripDetailModal({
                 type="number"
                 required
                 min={1}
+                max={selectedCatalogItem ? selectedCatalogItem.stockQty : undefined}
                 value={quantity}
                 onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
               />

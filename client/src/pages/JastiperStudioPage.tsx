@@ -4,17 +4,22 @@ import {
   Briefcase,
   CheckCircle2,
   Package,
+  Pencil,
   Plane,
   Plus,
   Receipt,
+  ShoppingBag,
+  Trash2,
   Truck,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { CurrencyCode, FeeType, FulfillmentMode, Order, Trip, User } from '../types';
-import { CURRENCY_META, formatIDR } from '../utils/format';
+import type { CurrencyCode, FeeType, FulfillmentMode, Order, Trip, TripStatus, User } from '../types';
+import { CURRENCY_META, formatDateID, formatFeeLabel, formatIDR } from '../utils/format';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { ReceiptUploadModal } from '../components/ReceiptUploadModal';
+import { EditTripModal } from '../components/EditTripModal';
+import { CatalogManagerModal } from '../components/CatalogManagerModal';
 
 interface JastiperStudioPageProps {
   user: User | null;
@@ -44,7 +49,11 @@ export function JastiperStudioPage({
   onRequireAuth,
   onNotify,
 }: JastiperStudioPageProps) {
+  const [activeTab, setActiveTab] = useState<'orders' | 'listings'>('orders');
   const [showCreateTrip, setShowCreateTrip] = useState(false);
+  const [editTripTarget, setEditTripTarget] = useState<Trip | null>(null);
+  const [catalogTripTarget, setCatalogTripTarget] = useState<Trip | null>(null);
+  const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Order | null>(null);
   const [shipTarget, setShipTarget] = useState<Order | null>(null);
   const [courier, setCourier] = useState(LOCAL_COURIERS[0]);
@@ -126,11 +135,10 @@ export function JastiperStudioPage({
     }
   };
 
-  const handleCreateListing = async (e: FormEvent) => {
-    e.preventDefault();
+  const createListing = async (openCatalogAfter: boolean) => {
     setError('');
     try {
-      await api.createTrip({
+      const { trip: createdTrip } = await api.createTrip({
         fulfillmentMode: mode,
         originCity,
         destinationCountry: mode === 'ready_indo' ? 'Indonesia' : destinationCountry,
@@ -170,9 +178,45 @@ export function JastiperStudioPage({
           ? 'Etalase Ready Indo berhasil dipublikasikan!'
           : 'Jadwal PO Handcarry berhasil dibuka!',
       );
+      if (openCatalogAfter) {
+        setActiveTab('listings');
+        setCatalogTripTarget(createdTrip);
+      }
       onRefresh();
     } catch (err) {
       setError((err as Error).message);
+    }
+  };
+
+  const handleCreateListing = async (e: FormEvent) => {
+    e.preventDefault();
+    await createListing(false);
+  };
+
+  const handleQuickStatusChange = async (tripId: number, status: TripStatus) => {
+    setBusyId(tripId);
+    try {
+      await api.updateTrip(tripId, { status });
+      onNotify(`Status listing diubah menjadi ${status.toUpperCase()}.`);
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteTrip = async (tripId: number) => {
+    setBusyId(tripId);
+    try {
+      await api.deleteTrip(tripId);
+      setConfirmDeleteTripId(null);
+      onNotify('Listing jastip berhasil dihapus.');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -214,18 +258,195 @@ export function JastiperStudioPage({
         </div>
       </div>
 
-      {/* Fulfillment Queue */}
-      <h2 style={{ fontSize: '1.3rem', marginBottom: 14 }}>
-        Antrean Pesanan Masuk ({jastiperOrders.length})
-      </h2>
+      {/* Studio Tabs */}
+      <div className="segmented-control" style={{ marginBottom: 20 }}>
+        <button
+          type="button"
+          className={`segmented-btn ${activeTab === 'orders' ? 'active' : ''}`}
+          onClick={() => setActiveTab('orders')}
+        >
+          Pesanan Masuk ({jastiperOrders.length})
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${activeTab === 'listings' ? 'active' : ''}`}
+          onClick={() => setActiveTab('listings')}
+        >
+          Jastip &amp; Etalase Saya ({myTrips.length})
+        </button>
+      </div>
 
-      {jastiperOrders.length === 0 ? (
-        <div className="empty-state">
-          <strong>Belum ada pesanan masuk</strong>
-          <span>Buka PO Handcarry atau listing Ready Indo untuk mulai menerima titipan.</span>
-        </div>
+      {activeTab === 'listings' ? (
+        <section aria-label="Jastip & Etalase Saya">
+          <h2 style={{ fontSize: '1.3rem', marginBottom: 14 }}>
+            Jastip &amp; Etalase Saya ({myTrips.length})
+          </h2>
+
+          {myTrips.length === 0 ? (
+            <div className="empty-state">
+              <strong>Belum ada listing Jastip</strong>
+              <span>Klik &ldquo;Buka Jastip Baru&rdquo; untuk membuat PO Handcarry atau Etalase Ready Indo.</span>
+            </div>
+          ) : (
+            <div className="studio-trip-grid">
+              {myTrips.map((trip) => {
+                const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
+                const activeOrderCount = jastiperOrders.filter(
+                  (o) =>
+                    o.tripId === trip.id &&
+                    o.status !== 'COMPLETED' &&
+                    o.status !== 'CANCELLED',
+                ).length;
+
+                return (
+                  <article key={trip.id} className="studio-trip-card">
+                    <div className="studio-trip-head">
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                          <span className="badge badge-teal">
+                            {isReadyIndo ? <Package size={12} /> : <Plane size={12} />}
+                            {isReadyIndo ? 'Ready Indo' : 'PO Handcarry'}
+                          </span>
+                          {!isReadyIndo && trip.airportCode && (
+                            <span className="mono" style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                              {trip.airportCode} → CGK
+                            </span>
+                          )}
+                          <span className={`badge ${trip.status === 'open' ? 'badge-teal' : 'badge-ink'}`}>
+                            {trip.status.toUpperCase()}
+                          </span>
+                        </div>
+                        <h3 style={{ fontSize: '1.1rem' }}>
+                          {isReadyIndo
+                            ? `Ready Indo · ${trip.destinationCity}`
+                            : `${trip.destinationCity}, ${trip.destinationCountry}`}
+                        </h3>
+                        <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                          Asal: {trip.originCity} · {formatFeeLabel(trip.feeType, trip.feeValue)}
+                        </p>
+                      </div>
+
+                      <div className="field" style={{ minWidth: 155 }}>
+                        <label htmlFor={`trip-status-${trip.id}`} style={{ fontSize: '0.75rem' }}>
+                          Ubah Status Cepat
+                        </label>
+                        <select
+                          id={`trip-status-${trip.id}`}
+                          value={trip.status}
+                          disabled={busyId === trip.id}
+                          onChange={(e) =>
+                            handleQuickStatusChange(trip.id, e.target.value as TripStatus)
+                          }
+                        >
+                          <option value="open">Open</option>
+                          <option value="closed">Closed</option>
+                          <option value="in_transit">In Transit</option>
+                          <option value="completed">Completed</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="order-metrics">
+                      <div>
+                        <span className="metric-cell-label">Close PO / Promo</span>
+                        <span className="metric-cell-value">{formatDateID(trip.closePoDate)}</span>
+                      </div>
+                      <div>
+                        <span className="metric-cell-label">Est. Kirim Lokal</span>
+                        <span className="metric-cell-value">{formatDateID(trip.estShipDate)}</span>
+                      </div>
+                      <div>
+                        <span className="metric-cell-label">Bagasi / Kapasitas</span>
+                        <span className="metric-cell-value mono">
+                          {trip.baggageUsedKg} / {trip.baggageTotalKg} kg
+                        </span>
+                      </div>
+                      <div>
+                        <span className="metric-cell-label">Etalase &amp; Pesanan</span>
+                        <span className="metric-cell-value">
+                          {trip.catalogItems.length} item · {activeOrderCount} aktif
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="order-actions-row">
+                      <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                        {trip.notes || 'Tidak ada catatan rute.'}
+                      </span>
+
+                      <div className="order-actions-btns">
+                        <button
+                          type="button"
+                          className="btn btn-teal btn-sm"
+                          onClick={() => setCatalogTripTarget(trip)}
+                        >
+                          <ShoppingBag size={15} />
+                          Kelola Etalase ({trip.catalogItems.length})
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => setEditTripTarget(trip)}
+                        >
+                          <Pencil size={15} />
+                          Edit Jastip
+                        </button>
+                        {confirmDeleteTripId === trip.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              disabled={busyId === trip.id}
+                              onClick={() => handleDeleteTrip(trip.id)}
+                            >
+                              Konfirmasi Hapus
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => setConfirmDeleteTripId(null)}
+                            >
+                              Batal
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={activeOrderCount > 0 || busyId === trip.id}
+                            title={
+                              activeOrderCount > 0
+                                ? 'Tidak bisa dihapus karena masih ada pesanan aktif'
+                                : 'Hapus listing Jastip'
+                            }
+                            onClick={() => setConfirmDeleteTripId(trip.id)}
+                          >
+                            <Trash2 size={15} />
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       ) : (
-        <div className="orders-list">
+        <>
+          {/* Fulfillment Queue */}
+          <h2 style={{ fontSize: '1.3rem', marginBottom: 14 }}>
+            Antrean Pesanan Masuk ({jastiperOrders.length})
+          </h2>
+
+          {jastiperOrders.length === 0 ? (
+            <div className="empty-state">
+              <strong>Belum ada pesanan masuk</strong>
+              <span>Buka PO Handcarry atau listing Ready Indo untuk mulai menerima titipan.</span>
+            </div>
+          ) : (
+            <div className="orders-list">
           {jastiperOrders.map((order) => {
             const isReadyIndo = order.fulfillmentMode === 'ready_indo';
             const waitingForDpSettlement =
@@ -350,6 +571,8 @@ export function JastiperStudioPage({
             );
           })}
         </div>
+          )}
+        </>
       )}
 
       {/* Modal: Buka Jastip Baru (PO Handcarry vs Ready Indo) */}
@@ -613,12 +836,48 @@ export function JastiperStudioPage({
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary">
-                {mode === 'ready_indo' ? 'Publikasikan Etalase Ready Indo' : 'Buka PO Handcarry'}
-              </button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-teal"
+                  onClick={() => createListing(true)}
+                >
+                  <ShoppingBag size={16} />
+                  Buat &amp; Lanjut Isi Etalase
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {mode === 'ready_indo' ? 'Publikasikan Etalase Ready Indo' : 'Buka PO Handcarry'}
+                </button>
+              </div>
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal: Edit Jastip */}
+      {editTripTarget && (
+        <EditTripModal
+          trip={editTripTarget}
+          onClose={() => setEditTripTarget(null)}
+          onSaved={() => {
+            setEditTripTarget(null);
+            onNotify('Detail listing Jastip berhasil diperbarui!');
+            onRefresh();
+          }}
+        />
+      )}
+
+      {/* Modal: Kelola Etalase Katalog */}
+      {catalogTripTarget && (
+        <CatalogManagerModal
+          trip={catalogTripTarget}
+          onClose={() => setCatalogTripTarget(null)}
+          onUpdated={(updatedTrip) => {
+            setCatalogTripTarget(updatedTrip);
+            onRefresh();
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {/* Receipt / Packing Photo Modal */}
