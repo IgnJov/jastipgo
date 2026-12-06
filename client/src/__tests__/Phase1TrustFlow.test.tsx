@@ -153,6 +153,8 @@ describe('Phase 1 Trust, Dispute & Store-Reality UI', () => {
       />,
     );
 
+    const orderBtns = screen.getAllByRole('button', { name: /JG-/i });
+    fireEvent.click(orderBtns[0]);
     fireEvent.click(screen.getByRole('button', { name: /Info Toko \/ Harga/i }));
     expect(screen.getByRole('dialog', { name: /Update Kondisi Toko/i })).toBeInTheDocument();
   });

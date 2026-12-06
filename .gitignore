@@ -11,3 +11,5 @@ server/uploads/
 *.db-shm
 *.db-wal
 .DS_Store
+.vercel
+.env*

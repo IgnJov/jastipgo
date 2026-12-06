@@ -174,6 +174,15 @@ export const api = {
   confirmOrder: (orderId: number) =>
     apiFetch<{ order: Order }>(`/api/orders/${orderId}/confirm`, { method: 'POST' }),
 
+  bulkConfirmOrders: (orderIds: number[]) =>
+    apiFetch<{
+      succeeded: Order[];
+      skipped: Array<{ orderId: number; orderCode: string; reason: string }>;
+    }>('/api/orders/bulk-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ orderIds }),
+    }),
+
   payOrder: (orderId: number, payload: { paymentMethod: string; paymentPlan: 'full' | 'dp_50' }) =>
     apiFetch<{ order: Order }>(`/api/orders/${orderId}/pay`, {
       method: 'POST',
@@ -191,6 +200,15 @@ export const api = {
     payload: { imageDataUrl: string; actualForeignPrice?: number; note?: string },
   ) =>
     apiFetch<{ order: Order }>(`/api/orders/${orderId}/receipt`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  bulkUploadReceipt: (payload: { orderIds: number[]; imageDataUrl: string; note?: string }) =>
+    apiFetch<{
+      succeeded: Order[];
+      skipped: Array<{ orderId: number; orderCode: string; reason: string }>;
+    }>('/api/orders/bulk-receipt', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

@@ -351,6 +351,223 @@ export function createOrdersRouter(db: Db): Router {
     res.status(201).json({ order: await serializeOrder(db, created), estimate });
   });
 
+  router.post('/bulk-confirm', requireRole('jastiper'), async (req: AuthedRequest, res) => {
+    const rawIds: unknown[] = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
+    const orderIds = Array.from(
+      new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)),
+    );
+    if (orderIds.length === 0) {
+      res.status(400).json({ error: 'Pilih minimal 1 pesanan untuk dikonfirmasi.' });
+      return;
+    }
+
+    const idPlaceholders = orderIds.map((_, i) => `$${i + 1}`).join(', ');
+    const rowsRes = await db.query(
+      `SELECT o.*,
+              c.name AS client_name, c.city AS client_city,
+              j.name AS jastiper_name, j.verified AS jastiper_verified,
+              t.destination_country, t.destination_city, t.airport_code
+       FROM orders o
+       JOIN users c ON c.id = o.client_id
+       JOIN users j ON j.id = o.jastiper_id
+       LEFT JOIN trips t ON t.id = o.trip_id
+       WHERE o.id IN (${idPlaceholders})`,
+      orderIds,
+    );
+    const rowById = new Map<number, Record<string, unknown>>(
+      rowsRes.rows.map((r) => [Number(r.id), r]),
+    );
+
+    const succeededIds: number[] = [];
+    const skipped: Array<{ orderId: number; orderCode: string; reason: string }> = [];
+
+    for (const orderId of orderIds) {
+      const row = rowById.get(orderId);
+      if (!row) {
+        skipped.push({ orderId, orderCode: `#${orderId}`, reason: 'Pesanan tidak ditemukan.' });
+        continue;
+      }
+      const orderCode = String(row.order_code || `#${orderId}`);
+      if (Number(row.jastiper_id) !== req.user!.id) {
+        skipped.push({ orderId, orderCode, reason: 'Pesanan ini bukan milik Anda.' });
+        continue;
+      }
+      try {
+        const next = transitionOrder(toSnapshot(row), { type: 'CONFIRM', actorRole: 'jastiper' });
+        if (next.quotaDelta === 'reserve' && row.trip_id) {
+          const weightToReserve = Number(
+            (Number(row.est_weight_kg) * Number(row.quantity)).toFixed(2),
+          );
+          await db.query('UPDATE trips SET baggage_used_kg = baggage_used_kg + $1 WHERE id = $2', [
+            weightToReserve,
+            Number(row.trip_id),
+          ]);
+        }
+        await db.query('UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2', [
+          next.nextStatus,
+          orderId,
+        ]);
+        await db.query(
+          `INSERT INTO order_events (order_id, actor_role, event_type, note)
+           VALUES ($1, 'jastiper', 'CONFIRMED', 'Jastiper mengonfirmasi slot & harga (Konfirmasi Massal). Silakan bayar ke Rekber.')`,
+          [orderId],
+        );
+        succeededIds.push(orderId);
+      } catch (err) {
+        skipped.push({ orderId, orderCode, reason: (err as Error).message });
+      }
+    }
+
+    let succeeded: unknown[] = [];
+    if (succeededIds.length > 0) {
+      const okPlaceholders = succeededIds.map((_, i) => `$${i + 1}`).join(', ');
+      const updatedRes = await db.query(
+        `SELECT o.*,
+                c.name AS client_name, c.city AS client_city,
+                j.name AS jastiper_name, j.verified AS jastiper_verified,
+                t.destination_country, t.destination_city, t.airport_code
+         FROM orders o
+         JOIN users c ON c.id = o.client_id
+         JOIN users j ON j.id = o.jastiper_id
+         LEFT JOIN trips t ON t.id = o.trip_id
+         WHERE o.id IN (${okPlaceholders})`,
+        succeededIds,
+      );
+      succeeded = await serializeOrdersBatch(db, updatedRes.rows);
+    }
+
+    res.json({ succeeded, skipped });
+  });
+
+  router.post('/bulk-receipt', requireRole('jastiper'), async (req: AuthedRequest, res) => {
+    const rawIds: unknown[] = Array.isArray(req.body?.orderIds) ? req.body.orderIds : [];
+    const orderIds = Array.from(
+      new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0)),
+    );
+    const { imageDataUrl, note } = req.body ?? {};
+    if (orderIds.length === 0) {
+      res.status(400).json({ error: 'Pilih minimal 1 pesanan untuk unggah struk.' });
+      return;
+    }
+    if (!imageDataUrl) {
+      res.status(400).json({ error: 'Mohon unggah foto struk belanja atau foto barang.' });
+      return;
+    }
+
+    let validatedDataUrl: string;
+    try {
+      validatedDataUrl = validateImageDataUrl(String(imageDataUrl));
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
+
+    const idPlaceholders = orderIds.map((_, i) => `$${i + 1}`).join(', ');
+    const rowsRes = await db.query(
+      `SELECT o.*,
+              c.name AS client_name, c.city AS client_city,
+              j.name AS jastiper_name, j.verified AS jastiper_verified,
+              t.destination_country, t.destination_city, t.airport_code
+       FROM orders o
+       JOIN users c ON c.id = o.client_id
+       JOIN users j ON j.id = o.jastiper_id
+       LEFT JOIN trips t ON t.id = o.trip_id
+       WHERE o.id IN (${idPlaceholders})`,
+      orderIds,
+    );
+    const rowById = new Map<number, Record<string, unknown>>(
+      rowsRes.rows.map((r) => [Number(r.id), r]),
+    );
+
+    const pendingPropsRes = await db.query(
+      `SELECT DISTINCT order_id FROM order_proposals WHERE order_id IN (${idPlaceholders}) AND status = 'pending'`,
+      orderIds,
+    );
+    const lockedOrderIds = new Set<number>(pendingPropsRes.rows.map((r) => Number(r.order_id)));
+
+    const succeededIds: number[] = [];
+    const skipped: Array<{ orderId: number; orderCode: string; reason: string }> = [];
+
+    for (const orderId of orderIds) {
+      const row = rowById.get(orderId);
+      if (!row) {
+        skipped.push({ orderId, orderCode: `#${orderId}`, reason: 'Pesanan tidak ditemukan.' });
+        continue;
+      }
+      const orderCode = String(row.order_code || `#${orderId}`);
+      if (Number(row.jastiper_id) !== req.user!.id) {
+        skipped.push({ orderId, orderCode, reason: 'Pesanan ini bukan milik Anda.' });
+        continue;
+      }
+      if (lockedOrderIds.has(orderId)) {
+        skipped.push({
+          orderId,
+          orderCode,
+          reason: 'Terkunci update kondisi toko yang menunggu respons Penitip.',
+        });
+        continue;
+      }
+      try {
+        const next = transitionOrder(toSnapshot(row), {
+          type: 'UPLOAD_RECEIPT',
+          actorRole: 'jastiper',
+        });
+        const actualPrice = Number(row.foreign_price);
+        const updatedReceipt = await db.query(
+          `UPDATE orders
+           SET status = $1, receipt_image_url = $2, actual_foreign_price = $3, updated_at = NOW()
+           WHERE id = $4
+             AND status = 'PURCHASING'
+             AND NOT EXISTS (
+               SELECT 1 FROM order_proposals WHERE order_id = $4 AND status = 'pending'
+             )
+           RETURNING id`,
+          [next.nextStatus, validatedDataUrl, actualPrice, orderId],
+        );
+        if (updatedReceipt.rows.length === 0) {
+          skipped.push({
+            orderId,
+            orderCode,
+            reason: 'Terkunci atau status pesanan sudah berubah.',
+          });
+          continue;
+        }
+        const eventNote =
+          row.fulfillment_mode === 'po_handcarry'
+            ? `Struk belanja massal diunggah. Barang masuk tahap Dibawa Pulang (Handcarry). ${note ? String(note) : ''}`.trim()
+            : `Foto barang / packing massal diunggah oleh Jastiper. ${note ? String(note) : ''}`.trim();
+        await db.query(
+          `INSERT INTO order_events (order_id, actor_role, event_type, note)
+           VALUES ($1, 'jastiper', 'RECEIPT_UPLOADED', $2)`,
+          [orderId, eventNote],
+        );
+        succeededIds.push(orderId);
+      } catch (err) {
+        skipped.push({ orderId, orderCode, reason: (err as Error).message });
+      }
+    }
+
+    let succeeded: unknown[] = [];
+    if (succeededIds.length > 0) {
+      const okPlaceholders = succeededIds.map((_, i) => `$${i + 1}`).join(', ');
+      const updatedRes = await db.query(
+        `SELECT o.*,
+                c.name AS client_name, c.city AS client_city,
+                j.name AS jastiper_name, j.verified AS jastiper_verified,
+                t.destination_country, t.destination_city, t.airport_code
+         FROM orders o
+         JOIN users c ON c.id = o.client_id
+         JOIN users j ON j.id = o.jastiper_id
+         LEFT JOIN trips t ON t.id = o.trip_id
+         WHERE o.id IN (${okPlaceholders})`,
+        succeededIds,
+      );
+      succeeded = await serializeOrdersBatch(db, updatedRes.rows);
+    }
+
+    res.json({ succeeded, skipped });
+  });
+
   router.post('/:id/confirm', requireRole('jastiper'), async (req: AuthedRequest, res) => {
     const orderId = Number(req.params.id);
     const row = await getOrderWithJoins(db, orderId);

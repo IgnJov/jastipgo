@@ -216,29 +216,23 @@ describe('JastiperStudioPage grouped Pesanan Masuk', () => {
       />,
     );
 
-    // Outer Jastip header & Custom header rendered
-    expect(screen.getByText('PO Tokyo Matcha & Skincare')).toBeTruthy();
-    expect(screen.getByText('Pesanan Custom (Papan Titip Barang)')).toBeTruthy();
+    // Per Pesanan table renders all 3 orders cleanly
+    expect(screen.getAllByText('Sinta Wijaya').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Matcha Uji Ceremonial').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Hada Labo Lotion').length).toBeGreaterThanOrEqual(1);
 
-    // Active group expanded by default -> Penitip Sinta Wijaya and items visible
-    expect(screen.getByText('Sinta Wijaya')).toBeTruthy();
-    expect(screen.getByText('Matcha Uji Ceremonial')).toBeTruthy();
-    expect(screen.getByText('Hada Labo Lotion')).toBeTruthy();
+    // Granular Stage filter works (Selesai)
+    fireEvent.click(screen.getByRole('button', { name: /Selesai \(1\)/i }));
+    expect(screen.queryByText('Matcha Uji Ceremonial')).toBeNull();
+    expect(screen.getAllByText('Custom Snack Request').length).toBeGreaterThanOrEqual(1);
 
-    // Completed-only group collapsed by default -> item hidden until toggled
-    expect(screen.queryByText('Custom Snack Request')).toBeNull();
-
-    // Filter pills work
-    fireEvent.click(screen.getByRole('button', { name: /Selesai \/ Batal/i }));
-    expect(screen.queryByText('PO Tokyo Matcha & Skincare')).toBeNull();
-    expect(screen.getByText('Pesanan Custom (Papan Titip Barang)')).toBeTruthy();
-
-    // Switch back to Semua
-    fireEvent.click(screen.getByRole('button', { name: /Semua/i }));
+    // Switch back to Semua and switch to Per Penitip view mode
+    fireEvent.click(screen.getByRole('button', { name: /Semua \(3\)/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /Per Penitip/i }));
 
     // Batch ship CTA visible for Sinta Wijaya (2 ready-to-ship orders)
-    const batchBtn = screen.getByRole('button', { name: /Kirim Semua via 1 Resi \(2\)/i });
-    fireEvent.click(batchBtn);
+    const batchBtns = screen.getAllByRole('button', { name: /Kirim Semua · 1 Resi \(2\)/i });
+    fireEvent.click(batchBtns[0]);
 
     // Modal opens listing both orders
     expect(screen.getByText(/Input Resi Kurir Lokal/i)).toBeTruthy();

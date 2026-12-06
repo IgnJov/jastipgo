@@ -1,16 +1,21 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Briefcase,
+  Camera,
+  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
+  Lock,
   Package,
   Pencil,
   Plane,
   Plus,
-  Receipt,
+  RotateCcw,
+  Search,
   ShoppingBag,
+  SlidersHorizontal,
+  StickyNote,
+  Store,
   Trash2,
   Truck,
   X,
@@ -22,19 +27,22 @@ import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { MultiChipSelect } from '../components/MultiChipSelect';
 import {
-  classifyOrderFilter,
-  groupOrdersByJastipAndPenitip,
+  buildClientBundles,
+  buildShoppingItems,
+  filterAndSortStudioOrders,
+  getOrderStage,
+  getOrderStageCounts,
+  hasPendingStoreProposal,
   isOrderReadyToShip,
-  type JastipOrderGroup,
-  type PenitipOrderGroup,
-  type StudioOrderFilter,
+  type GranularOrderStage,
+  type StudioOrderSort,
 } from '../utils/orderGrouping';
-import { OrderTimeline } from '../components/OrderTimeline';
-import { OrderActivityLog } from '../components/OrderActivityLog';
 import { ReceiptUploadModal } from '../components/ReceiptUploadModal';
+import { BulkReceiptModal } from '../components/BulkReceiptModal';
 import { EditTripModal } from '../components/EditTripModal';
 import { CatalogManagerModal } from '../components/CatalogManagerModal';
 import { OrderProposalModal } from '../components/OrderProposalModal';
+import { StudioOrderDrawer, type DrawerContextState } from '../components/StudioOrderDrawer';
 
 interface JastiperStudioPageProps {
   user: User | null;
@@ -55,6 +63,23 @@ const LOCAL_COURIERS = [
   'Antar Manual / COD',
 ];
 
+function getStudioStatusBadge(order: Order): { text: string; className: string } {
+  if (order.status === 'DISPUTED') return { text: 'Komplain Aktif', className: 'badge-crimson' };
+  if (order.status === 'PENDING_CONFIRMATION') {
+    return { text: 'Perlu Konfirmasi', className: 'badge-amber' };
+  }
+  if (order.status === 'PURCHASING' && hasPendingStoreProposal(order)) {
+    return { text: 'Terkunci Update Toko', className: 'badge-amber' };
+  }
+  if (isOrderReadyToShip(order)) return { text: 'Siap Kirim Lokal', className: 'badge-emerald' };
+  if (order.status === 'PURCHASING') return { text: 'Sedang Dibeli', className: 'badge-teal' };
+  if (order.status === 'IN_TRANSIT') return { text: 'Tunggu Pelunasan DP', className: 'badge-ink' };
+  if (order.status === 'AWAITING_PAYMENT') return { text: 'Tunggu Bayar DP', className: 'badge-ink' };
+  if (order.status === 'SHIPPED_LOCAL') return { text: 'Dikirim Kurir Lokal', className: 'badge-teal' };
+  if (order.status === 'COMPLETED') return { text: 'Selesai', className: 'badge-emerald' };
+  return { text: 'Dibatalkan', className: 'badge-ink' };
+}
+
 export function JastiperStudioPage({
   user,
   escrowHeldIdr,
@@ -71,14 +96,43 @@ export function JastiperStudioPage({
   const [proposalTarget, setProposalTarget] = useState<Order | null>(null);
   const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Order | null>(null);
+  const [bulkReceiptTarget, setBulkReceiptTarget] = useState<{
+    orders: Order[];
+    itemLabel?: string;
+  } | null>(null);
   const [shipTargets, setShipTargets] = useState<Order[]>([]);
   const [courier, setCourier] = useState(LOCAL_COURIERS[0]);
   const [trackingNumber, setTrackingNumber] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [error, setError] = useState('');
-  const [orderStatusFilter, setOrderStatusFilter] = useState<StudioOrderFilter>('all');
-  const [expandedJastipOverrides, setExpandedJastipOverrides] = useState<Record<string, boolean>>({});
-  const [expandedPenitipOverrides, setExpandedPenitipOverrides] = useState<Record<string, boolean>>({});
+  const [disputeReplies, setDisputeReplies] = useState<Record<number, string>>({});
+
+  // High-volume Pesanan Masuk state
+  const [orderViewMode, setOrderViewMode] = useState<'orders' | 'clients' | 'shopping'>('orders');
+  const [tripFilter, setTripFilter] = useState<string>('all');
+  const [orderSearchInput, setOrderSearchInput] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStage, setOrderStage] = useState<GranularOrderStage>('all');
+  const [orderSort, setOrderSort] = useState<StudioOrderSort>('action_first');
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderPageSize, setOrderPageSize] = useState(25);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<number[]>([]);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [drawerState, setDrawerState] = useState<DrawerContextState | null>(null);
+  const [bulkBanner, setBulkBanner] = useState<{
+    type: 'ok' | 'warn';
+    title: string;
+    detail?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setOrderSearch(orderSearchInput);
+      setOrderPage(1);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [orderSearchInput]);
 
   // Create Trip / Ready Indo Listing form state
   const {
@@ -115,6 +169,45 @@ export function JastiperStudioPage({
   const [firstItemTitle, setFirstItemTitle] = useState('');
   const [firstItemPrice, setFirstItemPrice] = useState(185000);
 
+  const jastiperOrders = useMemo(
+    () => (user ? orders.filter((o) => o.jastiperId === user.id) : []),
+    [orders, user],
+  );
+
+  const scopedOrders = useMemo(
+    () =>
+      filterAndSortStudioOrders(jastiperOrders, {
+        tripFilter,
+        stage: 'all',
+        search: orderSearch,
+        sort: orderSort,
+      }),
+    [jastiperOrders, tripFilter, orderSearch, orderSort],
+  );
+
+  const stageCounts = useMemo(() => getOrderStageCounts(scopedOrders), [scopedOrders]);
+
+  const filteredOrders = useMemo(
+    () =>
+      filterAndSortStudioOrders(jastiperOrders, {
+        tripFilter,
+        stage: orderStage,
+        search: orderSearch,
+        sort: orderSort,
+      }),
+    [jastiperOrders, tripFilter, orderStage, orderSearch, orderSort],
+  );
+
+  const clientBundles = useMemo(
+    () => buildClientBundles(filteredOrders, myTrips),
+    [filteredOrders, myTrips],
+  );
+
+  const shoppingItems = useMemo(
+    () => buildShoppingItems(filteredOrders, myTrips),
+    [filteredOrders, myTrips],
+  );
+
   if (!user || user.role !== 'jastiper') {
     return (
       <div className="empty-state">
@@ -132,8 +225,6 @@ export function JastiperStudioPage({
     );
   }
 
-  const jastiperOrders = orders.filter((o) => o.jastiperId === user.id);
-
   const handleConfirmOrder = async (orderId: number) => {
     setBusyId(orderId);
     try {
@@ -144,6 +235,32 @@ export function JastiperStudioPage({
       onNotify((err as Error).message);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleBulkConfirm = async (explicitIds?: number[]) => {
+    const ids = explicitIds ?? selectedOrderIds;
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    setError('');
+    try {
+      const res = await api.bulkConfirmOrders(ids);
+      if (!explicitIds) setSelectedOrderIds([]);
+      setBulkBanner({
+        type: res.skipped.length > 0 ? 'warn' : 'ok',
+        title: `${res.succeeded.length} pesanan dikonfirmasi & dikunci slotnya${
+          res.skipped.length > 0 ? `, ${res.skipped.length} dilewati` : ''
+        }.`,
+        detail:
+          res.skipped.length > 0
+            ? `Dilewati: ${res.skipped.map((s) => `${s.orderCode} (${s.reason})`).join(', ')}`
+            : 'Penitip langsung menerima notifikasi untuk pembayaran ke Rekber.',
+      });
+      onRefresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -305,6 +422,29 @@ export function JastiperStudioPage({
         message: 'Jastiper menyetujui refund penuh via Rekber.',
       });
       onNotify('Refund penuh disetujui. Dana Rekber dikembalikan ke Penitip.');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRespondDispute = async (
+    orderId: number,
+    resolution: 'RESEND_OR_KEEP' | 'REFUND',
+  ) => {
+    if (resolution === 'REFUND') {
+      await handleDisputeRefund(orderId);
+      return;
+    }
+    setBusyId(orderId);
+    try {
+      const msg =
+        (disputeReplies[orderId] ?? '').trim() ||
+        'Jastiper siap membantu solusi komplain via Rekber.';
+      await api.respondDispute(orderId, { action: 'respond', message: msg });
+      onNotify('Tanggapan komplain terkirim ke Penitip.');
       onRefresh();
     } catch (err) {
       onNotify((err as Error).message);
@@ -530,195 +670,743 @@ export function JastiperStudioPage({
         </section>
       ) : (
         <>
-          {/* Fulfillment Queue */}
+          {/* High-Volume Fulfillment Queue */}
           <div className="studio-orders-toolbar">
-            <h2 style={{ fontSize: '1.3rem', margin: 0 }}>
-              Antrean Pesanan Masuk ({jastiperOrders.length})
-            </h2>
-
-            {jastiperOrders.length > 0 && (() => {
-              const filterCounts: Record<StudioOrderFilter, number> = {
-                all: jastiperOrders.length,
-                action: 0,
-                waiting: 0,
-                done: 0,
-              };
-              for (const o of jastiperOrders) {
-                filterCounts[classifyOrderFilter(o)] += 1;
-              }
-              return (
-                <div className="filter-pills" role="group" aria-label="Filter status pesanan">
-                  {(
-                    [
-                      { key: 'all', label: 'Semua' },
-                      { key: 'action', label: 'Perlu Aksi' },
-                      { key: 'waiting', label: 'Menunggu Penitip' },
-                      { key: 'done', label: 'Selesai / Batal' },
-                    ] as const
-                  ).map((pill) => (
-                    <button
-                      key={pill.key}
-                      type="button"
-                      aria-pressed={orderStatusFilter === pill.key}
-                      className={`filter-pill ${orderStatusFilter === pill.key ? 'active' : ''}`}
-                      onClick={() => setOrderStatusFilter(pill.key)}
-                    >
-                      {pill.label} ({filterCounts[pill.key]})
-                    </button>
-                  ))}
-                </div>
-              );
-            })()}
-          </div>
-
-          {error && shipTargets.length === 0 && !showCreateTrip && (
-            <div className="alert-error" style={{ marginBottom: 14 }}>
-              {error}
+            <div>
+              <h2 style={{ fontSize: '1.3rem', margin: 0 }}>
+                Antrean Pesanan Masuk ({jastiperOrders.length})
+              </h2>
+              <p style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginTop: 2 }}>
+                Klik baris untuk buka Detail Drawer tanpa kehilangan posisi scroll.
+              </p>
             </div>
-          )}
+
+            <div className="studio-view-tabs" role="tablist" aria-label="Mode tampilan pesanan">
+              {(
+                [
+                  { key: 'orders', label: 'Per Pesanan' },
+                  { key: 'clients', label: 'Per Penitip' },
+                  { key: 'shopping', label: 'Rekap Belanja' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={orderViewMode === tab.key}
+                  className={`studio-view-tab ${orderViewMode === tab.key ? 'active' : ''}`}
+                  onClick={() => {
+                    setOrderViewMode(tab.key);
+                    setOrderPage(1);
+                    setSelectedOrderIds([]);
+                    setDrawerState(null);
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {jastiperOrders.length === 0 ? (
             <div className="empty-state">
               <strong>Belum ada pesanan masuk</strong>
               <span>Buka PO Handcarry atau listing Ready Indo untuk mulai menerima titipan.</span>
             </div>
-          ) : (
-            (() => {
-              const groupedJastips = groupOrdersByJastipAndPenitip(
-                jastiperOrders,
-                myTrips,
-                orderStatusFilter,
+          ) : (() => {
+            const scopeRevenueIdr = scopedOrders.reduce(
+              (sum, o) => (o.status === 'CANCELLED' ? sum : sum + o.totalIdr),
+              0,
+            );
+            const hasActiveFilters =
+              tripFilter !== 'all' || orderSearchInput.trim() !== '' || orderStage !== 'all';
+
+            const activeList =
+              orderViewMode === 'orders'
+                ? filteredOrders
+                : orderViewMode === 'clients'
+                  ? clientBundles
+                  : shoppingItems;
+            const totalItems = activeList.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / orderPageSize));
+            const safePage = Math.min(orderPage, totalPages);
+            const pageStart = (safePage - 1) * orderPageSize;
+            const pageEnd = Math.min(totalItems, pageStart + orderPageSize);
+
+            const pagedOrders = filteredOrders.slice(pageStart, pageStart + orderPageSize);
+            const pagedBundles = clientBundles.slice(pageStart, pageStart + orderPageSize);
+            const pagedShopping = shoppingItems.slice(pageStart, pageStart + orderPageSize);
+
+            const selectedSet = new Set(selectedOrderIds);
+            const allPageSelected =
+              orderViewMode === 'orders' &&
+              pagedOrders.length > 0 &&
+              pagedOrders.every((o) => selectedSet.has(o.id));
+            const allMatchingSelected =
+              orderViewMode === 'orders' &&
+              filteredOrders.length > 0 &&
+              filteredOrders.every((o) => selectedSet.has(o.id));
+
+            const toggleOrderSelection = (id: number) => {
+              setSelectedOrderIds((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
               );
+            };
 
-              if (groupedJastips.length === 0) {
-                return (
-                  <div className="empty-state">
-                    <strong>Tidak ada pesanan di filter ini</strong>
-                    <span>Pilih filter lain untuk melihat daftar pesanan masuk Anda.</span>
-                  </div>
-                );
-              }
+            const togglePageSelection = (checked: boolean) => {
+              const pageIds = pagedOrders.map((o) => o.id);
+              setSelectedOrderIds((prev) => {
+                if (checked) {
+                  return Array.from(new Set([...prev, ...pageIds]));
+                }
+                const pageIdSet = new Set(pageIds);
+                return prev.filter((id) => !pageIdSet.has(id));
+              });
+            };
 
-              const isJastipExpanded = (group: JastipOrderGroup) =>
-                expandedJastipOverrides[group.key] ?? group.defaultExpanded;
+            const resetAllOrderFilters = () => {
+              setTripFilter('all');
+              setOrderSearchInput('');
+              setOrderSearch('');
+              setOrderStage('all');
+              setOrderSort('action_first');
+              setOrderPage(1);
+            };
 
-              const isPenitipExpanded = (jastipKey: string, penitip: PenitipOrderGroup) =>
-                expandedPenitipOverrides[`${jastipKey}:${penitip.clientId}`] ??
-                penitip.defaultExpanded;
+            const selectedOrders = jastiperOrders.filter((o) => selectedSet.has(o.id));
+            const confirmableSelectedCount = selectedOrders.filter(
+              (o) => o.status === 'PENDING_CONFIRMATION',
+            ).length;
+            const receiptSelectedCount = selectedOrders.filter(
+              (o) => o.status === 'PURCHASING' && !isOrderReadyToShip(o),
+            ).length;
 
-              return (
-                <div className="jastip-groups-list">
-                  {groupedJastips.map((group) => {
-                    const jastipOpen = isJastipExpanded(group);
-                    const toggleJastip = () =>
-                      setExpandedJastipOverrides((prev) => ({
-                        ...prev,
-                        [group.key]: !jastipOpen,
-                      }));
+            const tripMap = new Map<number, Trip>(myTrips.map((t) => [t.id, t]));
+            const hasCustomOrders = jastiperOrders.some((o) => o.tripId == null);
 
+            return (
+              <div className="studio-highvol-stack">
+                {/* Interactive Summary KPI Shortcuts */}
+                <div className="studio-kpi-strip" role="group" aria-label="Ringkasan antrean">
+                  {(
+                    [
+                      {
+                        stage: 'confirm' as const,
+                        label: 'Perlu Konfirmasi',
+                        val: String(stageCounts.confirm),
+                        unit: 'order',
+                        mono: false,
+                      },
+                      {
+                        stage: 'purchasing' as const,
+                        label: 'Antrean Belanja',
+                        val: String(stageCounts.purchasing),
+                        unit: 'siap dibeli',
+                        mono: false,
+                      },
+                      {
+                        stage: 'ready_ship' as const,
+                        label: 'Siap Kirim Lokal',
+                        val: String(stageCounts.ready_ship),
+                        unit: 'lunas & ready',
+                        mono: false,
+                      },
+                      {
+                        stage: 'all' as const,
+                        label: 'Total Omzet Scope',
+                        val: formatIDR(scopeRevenueIdr),
+                        unit: `${stageCounts.all} order`,
+                        mono: true,
+                      },
+                    ] as const
+                  ).map((kpi) => {
+                    const active = orderStage === kpi.stage;
                     return (
-                      <section
-                        key={group.key}
-                        className={`jastip-group ${group.hasActiveOrders ? '' : 'is-done'}`}
+                      <button
+                        key={kpi.stage}
+                        type="button"
+                        aria-pressed={active}
+                        className={`studio-kpi-card ${active ? 'active' : ''}`}
+                        onClick={() => {
+                          setOrderStage(kpi.stage);
+                          setOrderPage(1);
+                        }}
                       >
+                        <div className="studio-kpi-top">
+                          <span>{kpi.label}</span>
+                          {active && <span className="studio-kpi-active-tag">Aktif</span>}
+                        </div>
+                        <div className={`studio-kpi-val ${kpi.mono ? 'mono' : ''}`}>
+                          <strong>{kpi.val}</strong>
+                          {!kpi.mono && <span>{kpi.unit}</span>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Sticky Filter & Scope Bar */}
+                <div className="studio-sticky-filter-bar">
+                  <div className="studio-mobile-search-row">
+                    <div className="studio-search-wrap">
+                      <Search size={15} className="studio-search-icon" aria-hidden="true" />
+                      <input
+                        type="search"
+                        aria-label="Cari pesanan"
+                        placeholder="Cari kode JG-, penitip, barang, kota..."
+                        value={orderSearchInput}
+                        onChange={(e) => setOrderSearchInput(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm studio-mobile-filter-btn"
+                      aria-expanded={mobileFiltersOpen}
+                      onClick={() => setMobileFiltersOpen((v) => !v)}
+                    >
+                      <SlidersHorizontal size={14} />
+                      Filter
+                    </button>
+                  </div>
+
+                  <div
+                    className={`studio-filter-controls ${
+                      mobileFiltersOpen ? 'is-mobile-open' : ''
+                    }`}
+                  >
+                    <select
+                      aria-label="Filter Jastip"
+                      value={tripFilter}
+                      onChange={(e) => {
+                        setTripFilter(e.target.value);
+                        setOrderPage(1);
+                      }}
+                    >
+                      <option value="all">Semua Jastip ({myTrips.length} Trip)</option>
+                      {myTrips.map((t) => (
+                        <option key={t.id} value={String(t.id)}>
+                          {t.title || `${t.destinationCity} (${t.airportCode})`}
+                        </option>
+                      ))}
+                      {hasCustomOrders && (
+                        <option value="custom">Pesanan Custom (Papan Titip Barang)</option>
+                      )}
+                    </select>
+
+                    <div className="studio-search-wrap studio-desktop-search">
+                      <Search size={15} className="studio-search-icon" aria-hidden="true" />
+                      <input
+                        type="search"
+                        aria-label="Cari pesanan"
+                        placeholder="Cari kode JG-, nama penitip, barang, atau kota..."
+                        value={orderSearchInput}
+                        onChange={(e) => setOrderSearchInput(e.target.value)}
+                      />
+                    </div>
+
+                    <select
+                      aria-label="Urutkan pesanan"
+                      value={orderSort}
+                      onChange={(e) => {
+                        setOrderSort(e.target.value as StudioOrderSort);
+                        setOrderPage(1);
+                      }}
+                    >
+                      <option value="action_first">Urutkan: Perlu Aksi Dulu</option>
+                      <option value="newest">Urutkan: Terbaru</option>
+                      <option value="client_asc">Urutkan: Nama Penitip (A–Z)</option>
+                      <option value="value_desc">Urutkan: Nilai Tertinggi</option>
+                    </select>
+                  </div>
+
+                  <div className="studio-stage-row">
+                    <div className="studio-stage-pills" role="group" aria-label="Filter tahap pesanan">
+                      {(
+                        [
+                          { key: 'all', label: 'Semua' },
+                          { key: 'confirm', label: 'Perlu Konfirmasi' },
+                          { key: 'purchasing', label: 'Belanja' },
+                          { key: 'ready_ship', label: 'Siap Kirim' },
+                          { key: 'waiting', label: 'Menunggu' },
+                          { key: 'disputed', label: 'Komplain' },
+                          { key: 'done', label: 'Selesai' },
+                        ] as const
+                      ).map((pill) => (
+                        <button
+                          key={pill.key}
+                          type="button"
+                          aria-pressed={orderStage === pill.key}
+                          className={`filter-pill ${orderStage === pill.key ? 'active' : ''}`}
+                          onClick={() => {
+                            setOrderStage(pill.key);
+                            setOrderPage(1);
+                          }}
+                        >
+                          {pill.label} ({stageCounts[pill.key]})
+                        </button>
+                      ))}
+                    </div>
+
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={resetAllOrderFilters}
+                      >
+                        <RotateCcw size={13} />
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {error && shipTargets.length === 0 && !showCreateTrip && (
+                  <div className="alert-error">{error}</div>
+                )}
+
+                {bulkBanner && (
+                  <div
+                    role="status"
+                    className={`studio-bulk-banner ${
+                      bulkBanner.type === 'warn' ? 'is-warn' : 'is-ok'
+                    }`}
+                  >
+                    <div>
+                      <strong>{bulkBanner.title}</strong>
+                      {bulkBanner.detail && <p>{bulkBanner.detail}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label="Tutup notifikasi"
+                      onClick={() => setBulkBanner(null)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                )}
+
+                {orderViewMode === 'orders' &&
+                  allPageSelected &&
+                  filteredOrders.length > pagedOrders.length && (
+                    <div className="studio-select-all-banner">
+                      {allMatchingSelected ? (
+                        <>
+                          <span>
+                            Semua <strong>{filteredOrders.length}</strong> pesanan yang cocok sedang
+                            dipilih.
+                          </span>
+                          <button
+                            type="button"
+                            className="studio-link-btn"
+                            onClick={() => setSelectedOrderIds([])}
+                          >
+                            Batalkan pilihan
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            Semua <strong>{pagedOrders.length}</strong> pesanan di halaman ini
+                            dipilih.
+                          </span>
+                          <button
+                            type="button"
+                            className="studio-link-btn"
+                            onClick={() =>
+                              setSelectedOrderIds(filteredOrders.map((o) => o.id))
+                            }
+                          >
+                            Pilih semua {filteredOrders.length} pesanan yang cocok
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                {/* Main Data Surface */}
+                <div className="studio-table-surface">
+                  <div className="studio-table-meta">
+                    <span>
+                      Mode{' '}
+                      <strong>
+                        {orderViewMode === 'orders'
+                          ? 'Per Pesanan'
+                          : orderViewMode === 'clients'
+                            ? 'Per Penitip'
+                            : 'Rekap Belanja'}
+                      </strong>{' '}
+                      · Klik baris untuk buka Detail Drawer
+                    </span>
+                    <span className="mono">{totalItems} item cocok</span>
+                  </div>
+
+                  {totalItems === 0 ? (
+                    <div className="empty-state" style={{ border: 'none', boxShadow: 'none' }}>
+                      <strong>Tidak ada pesanan di filter ini</strong>
+                      <span>Ubah filter atau cari kata kunci lain untuk melihat pesanan.</span>
+                      {hasActiveFilters && (
                         <button
                           type="button"
-                          className="jastip-group-header"
-                          onClick={toggleJastip}
-                          aria-expanded={jastipOpen}
+                          className="btn btn-outline btn-sm"
+                          onClick={resetAllOrderFilters}
                         >
-                          <div className="jastip-group-main">
-                            <span className="group-chevron" aria-hidden="true">
-                              {jastipOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                            </span>
-                            <div>
-                              <div className="jastip-group-badges">
-                                <span className="badge badge-teal">
-                                  {group.fulfillmentMode === 'ready_indo' ? (
-                                    <Package size={12} />
-                                  ) : (
-                                    <Plane size={12} />
-                                  )}
-                                  {group.fulfillmentMode === 'ready_indo'
-                                    ? 'Ready Indo'
-                                    : group.fulfillmentMode === 'custom'
-                                      ? 'Custom Request'
-                                      : 'PO Handcarry'}
-                                </span>
-                                {group.needsActionCount > 0 && (
-                                  <span className="badge badge-amber">
-                                    {group.needsActionCount} Perlu Aksi
-                                  </span>
-                                )}
-                              </div>
-                              <h3 className="jastip-group-title">{group.title}</h3>
-                              <p className="jastip-group-meta">
-                                {group.subtitle}
-                                {group.trip
-                                  ? ` · Tutup PO ${formatDateID(group.trip.closePoDate)} · Bagasi ${group.trip.baggageUsedKg}/${group.trip.baggageTotalKg} kg`
-                                  : ''}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="jastip-group-summary">
-                            <span className="jastip-group-counts">
-                              {group.penitipGroups.length} Penitip · {group.orderCount} Pesanan
-                            </span>
-                            <span className="mono jastip-group-total">
-                              {formatIDR(group.totalIdr)}
-                            </span>
-                          </div>
+                          Reset Semua Filter
                         </button>
+                      )}
+                    </div>
+                  ) : orderViewMode === 'orders' ? (
+                    <>
+                      {/* Desktop Table: Per Pesanan */}
+                      <div className="studio-desktop-table-wrap">
+                        <table className="studio-data-table">
+                          <thead>
+                            <tr>
+                              <th style={{ width: 42 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={allPageSelected}
+                                  onChange={(e) => togglePageSelection(e.target.checked)}
+                                  aria-label="Pilih semua di halaman ini"
+                                />
+                              </th>
+                              <th>Kode / Rute</th>
+                              <th>Penitip</th>
+                              <th>Barang &amp; Berat</th>
+                              <th>Status</th>
+                              <th style={{ textAlign: 'right' }}>Total / Rekber</th>
+                              <th style={{ textAlign: 'right' }}>Aksi Cepat</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedOrders.map((order) => {
+                              const badge = getStudioStatusBadge(order);
+                              const trip = order.tripId != null ? tripMap.get(order.tripId) : null;
+                              const routeLabel = trip
+                                ? trip.fulfillmentMode === 'ready_indo'
+                                  ? trip.originCity
+                                  : `${trip.airportCode || trip.destinationCity} → CGK`
+                                : 'Custom';
+                              const checked = selectedSet.has(order.id);
+                              const isDrawerActive =
+                                drawerState?.type === 'order' && drawerState.id === order.id;
+                              const pendingProposal =
+                                order.status === 'PURCHASING' && hasPendingStoreProposal(order);
+                              const canShipNow = isOrderReadyToShip(order);
+                              const isReadyIndo = order.fulfillmentMode === 'ready_indo';
 
-                        {jastipOpen && (
-                          <div className="jastip-group-body">
-                            {group.penitipGroups.map((penitip) => {
-                              const penitipKey = `${group.key}:${penitip.clientId}`;
-                              const penitipOpen = isPenitipExpanded(group.key, penitip);
-                              const togglePenitip = () =>
-                                setExpandedPenitipOverrides((prev) => ({
-                                  ...prev,
-                                  [penitipKey]: !penitipOpen,
-                                }));
+                              const openDrawer = () =>
+                                setDrawerState({
+                                  type: 'order',
+                                  id: order.id,
+                                  listKeys: filteredOrders.map((o) => o.id),
+                                });
 
                               return (
-                                <div key={penitip.clientId} className="penitip-group">
-                                  <div className="penitip-header">
+                                <tr
+                                  key={order.id}
+                                  className={
+                                    isDrawerActive ? 'is-active' : checked ? 'is-selected' : ''
+                                  }
+                                  onClick={openDrawer}
+                                >
+                                  <td onClick={(e) => e.stopPropagation()}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleOrderSelection(order.id)}
+                                      aria-label={`Pilih ${order.orderCode}`}
+                                    />
+                                  </td>
+                                  <td>
                                     <button
                                       type="button"
-                                      className="penitip-toggle-btn"
-                                      onClick={togglePenitip}
-                                      aria-expanded={penitipOpen}
+                                      className="studio-row-code mono"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openDrawer();
+                                      }}
                                     >
-                                      <span className="group-chevron" aria-hidden="true">
-                                        {penitipOpen ? (
-                                          <ChevronDown size={16} />
-                                        ) : (
-                                          <ChevronRight size={16} />
-                                        )}
-                                      </span>
-                                      <span className="avatar-circle avatar-sm" aria-hidden="true">
-                                        {getInitials(penitip.clientName)}
-                                      </span>
-                                      <div className="penitip-identity">
-                                        <strong>{penitip.clientName}</strong>
-                                        <span>
-                                          {penitip.clientCity} · {penitip.orders.length} item ·{' '}
-                                          {penitip.totalWeightKg.toFixed(1)} kg ·{' '}
-                                          <span className="mono">{formatIDR(penitip.totalIdr)}</span>
-                                        </span>
-                                      </div>
+                                      {order.orderCode}
                                     </button>
-
-                                    {penitip.readyToShipOrders.length >= 2 && (
+                                    <div className="studio-row-sub">{routeLabel}</div>
+                                  </td>
+                                  <td>
+                                    <div className="studio-row-title">{order.clientName}</div>
+                                    <div className="studio-row-sub">{order.clientCity}</div>
+                                  </td>
+                                  <td className="studio-cell-item">
+                                    <div className="studio-row-title truncate" title={order.itemTitle}>
+                                      {order.itemTitle}
+                                    </div>
+                                    <div className="studio-row-sub">
+                                      Qty {order.quantity} · {order.estWeightKg} kg
+                                      {order.itemNotes && (
+                                        <span className="studio-note-tag">
+                                          <StickyNote size={11} /> Catatan
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <span className={`badge ${badge.className}`}>{badge.text}</span>
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <div className="mono studio-row-title">
+                                      {formatIDR(order.totalIdr)}
+                                    </div>
+                                    <div className="studio-row-sub">
+                                      {order.remainingAmountIdr > 0
+                                        ? `Sisa ${formatIDR(order.remainingAmountIdr)}`
+                                        : 'Lunas Rekber'}
+                                    </div>
+                                  </td>
+                                  <td
+                                    style={{ textAlign: 'right' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {order.status === 'PENDING_CONFIRMATION' ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-teal btn-sm"
+                                        disabled={busyId === order.id}
+                                        onClick={() => handleConfirmOrder(order.id)}
+                                      >
+                                        <Check size={14} />
+                                        Terima
+                                      </button>
+                                    ) : canShipNow ? (
                                       <button
                                         type="button"
                                         className="btn btn-primary btn-sm"
                                         onClick={() => {
-                                          setShipTargets(penitip.readyToShipOrders);
+                                          setShipTargets([order]);
+                                          setCourier(isReadyIndo ? 'GoSend Instant' : 'JNE Regular');
+                                          setTrackingNumber('');
+                                          setError('');
+                                        }}
+                                      >
+                                        <Truck size={14} />
+                                        Kirim Resi
+                                      </button>
+                                    ) : order.status === 'PURCHASING' && !pendingProposal ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-teal btn-sm"
+                                        onClick={() => setReceiptTarget(order)}
+                                      >
+                                        <Camera size={14} />
+                                        Upload Struk
+                                      </button>
+                                    ) : pendingProposal ? (
+                                      <span
+                                        className="badge badge-amber"
+                                        title="Terkunci menunggu respons Penitip"
+                                      >
+                                        <Lock size={11} />
+                                        Terkunci
+                                      </span>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        onClick={openDrawer}
+                                      >
+                                        Detail
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile Stacked Rows: Per Pesanan */}
+                      <div className="studio-mobile-rows">
+                        {pagedOrders.map((order) => {
+                          const badge = getStudioStatusBadge(order);
+                          const checked = selectedSet.has(order.id);
+                          const pendingProposal =
+                            order.status === 'PURCHASING' && hasPendingStoreProposal(order);
+                          const canShipNow = isOrderReadyToShip(order);
+                          const isReadyIndo = order.fulfillmentMode === 'ready_indo';
+
+                          const openDrawer = () =>
+                            setDrawerState({
+                              type: 'order',
+                              id: order.id,
+                              listKeys: filteredOrders.map((o) => o.id),
+                            });
+
+                          return (
+                            <div
+                              key={order.id}
+                              className={`studio-mobile-row ${checked ? 'is-selected' : ''}`}
+                            >
+                              <label className="studio-mobile-check">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleOrderSelection(order.id)}
+                                  aria-label={`Pilih ${order.orderCode}`}
+                                />
+                              </label>
+                              <div className="studio-mobile-row-body">
+                                <div className="studio-mobile-row-top">
+                                  <button
+                                    type="button"
+                                    className="studio-row-code mono"
+                                    onClick={openDrawer}
+                                  >
+                                    {order.orderCode} · <span>{order.clientName}</span>
+                                  </button>
+                                  <span className={`badge ${badge.className}`}>{badge.text}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="studio-mobile-row-item"
+                                  onClick={openDrawer}
+                                >
+                                  <strong>{order.itemTitle}</strong>
+                                  <span>
+                                    Qty {order.quantity} · {order.estWeightKg} kg
+                                  </span>
+                                </button>
+                                <div className="studio-mobile-row-foot">
+                                  <span className="mono" style={{ fontWeight: 700 }}>
+                                    {formatIDR(order.totalIdr)}
+                                  </span>
+                                  {order.status === 'PENDING_CONFIRMATION' ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-teal btn-sm"
+                                      disabled={busyId === order.id}
+                                      onClick={() => handleConfirmOrder(order.id)}
+                                    >
+                                      Terima
+                                    </button>
+                                  ) : canShipNow ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={() => {
+                                        setShipTargets([order]);
+                                        setCourier(isReadyIndo ? 'GoSend Instant' : 'JNE Regular');
+                                        setTrackingNumber('');
+                                        setError('');
+                                      }}
+                                    >
+                                      Kirim Resi
+                                    </button>
+                                  ) : order.status === 'PURCHASING' && !pendingProposal ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-teal btn-sm"
+                                      onClick={() => setReceiptTarget(order)}
+                                    >
+                                      Upload Struk
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      onClick={openDrawer}
+                                    >
+                                      Detail
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : orderViewMode === 'clients' ? (
+                    <>
+                      {/* Desktop Table: Per Penitip */}
+                      <div className="studio-desktop-table-wrap">
+                        <table className="studio-data-table">
+                          <thead>
+                            <tr>
+                              <th>Penitip &amp; Kota</th>
+                              <th>Jastip / Rute</th>
+                              <th>Ringkasan Paket</th>
+                              <th style={{ textAlign: 'right' }}>Total Nilai</th>
+                              <th style={{ textAlign: 'right' }}>Aksi Paket</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedBundles.map((bundle) => {
+                              const openDrawer = () =>
+                                setDrawerState({
+                                  type: 'client',
+                                  id: bundle.key,
+                                  listKeys: clientBundles.map((b) => b.key),
+                                });
+                              return (
+                                <tr key={bundle.key} onClick={openDrawer}>
+                                  <td>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                      <span className="avatar-circle avatar-sm" aria-hidden="true">
+                                        {getInitials(bundle.clientName)}
+                                      </span>
+                                      <div>
+                                        <button
+                                          type="button"
+                                          className="studio-row-title-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            openDrawer();
+                                          }}
+                                        >
+                                          {bundle.clientName}
+                                        </button>
+                                        <div className="studio-row-sub">{bundle.clientCity}</div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <div className="studio-row-title">{bundle.tripLabel}</div>
+                                    <div className="studio-row-sub">{bundle.routeLabel}</div>
+                                  </td>
+                                  <td>
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                      <span className="badge badge-ink">
+                                        {bundle.orders.length} item ·{' '}
+                                        {bundle.totalWeightKg.toFixed(1)} kg
+                                      </span>
+                                      {bundle.readyToShipOrders.length > 0 && (
+                                        <span className="badge badge-emerald">
+                                          {bundle.readyToShipOrders.length} siap kirim
+                                        </span>
+                                      )}
+                                      {bundle.needsConfirmOrders.length > 0 && (
+                                        <span className="badge badge-amber">
+                                          {bundle.needsConfirmOrders.length} perlu terima
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <span className="mono studio-row-title">
+                                      {formatIDR(bundle.totalIdr)}
+                                    </span>
+                                  </td>
+                                  <td
+                                    style={{ textAlign: 'right' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {bundle.readyToShipOrders.length >= 2 ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() => {
+                                          setShipTargets(bundle.readyToShipOrders);
                                           setCourier(
-                                            group.fulfillmentMode === 'ready_indo'
+                                            bundle.fulfillmentMode === 'ready_indo'
                                               ? 'GoSend Instant'
                                               : 'JNE Regular',
                                           );
@@ -726,299 +1414,398 @@ export function JastiperStudioPage({
                                           setError('');
                                         }}
                                       >
-                                        <Truck size={15} />
-                                        Kirim Semua via 1 Resi ({penitip.readyToShipOrders.length})
+                                        <Truck size={14} />
+                                        Kirim Semua · 1 Resi ({bundle.readyToShipOrders.length})
+                                      </button>
+                                    ) : bundle.readyToShipOrders.length === 1 ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() => {
+                                          setShipTargets(bundle.readyToShipOrders);
+                                          setCourier(
+                                            bundle.fulfillmentMode === 'ready_indo'
+                                              ? 'GoSend Instant'
+                                              : 'JNE Regular',
+                                          );
+                                          setTrackingNumber('');
+                                          setError('');
+                                        }}
+                                      >
+                                        <Truck size={14} />
+                                        Kirim Resi (1)
+                                      </button>
+                                    ) : bundle.needsConfirmOrders.length > 0 ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-teal btn-sm"
+                                        disabled={bulkBusy}
+                                        onClick={() =>
+                                          handleBulkConfirm(
+                                            bundle.needsConfirmOrders.map((o) => o.id),
+                                          )
+                                        }
+                                      >
+                                        Terima Semua ({bundle.needsConfirmOrders.length})
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        onClick={openDrawer}
+                                      >
+                                        Buka Paket
                                       </button>
                                     )}
-                                  </div>
-
-                                  {penitipOpen && (
-                                    <div className="penitip-orders-list">
-                                      {penitip.orders.map((order) => {
-                                        const isReadyIndo = order.fulfillmentMode === 'ready_indo';
-                                        const waitingForDpSettlement =
-                                          order.remainingAmountIdr > 0 ||
-                                          order.escrowStatus === 'DP_HELD';
-                                        const canShipNow = isOrderReadyToShip(order);
-                                        const pendingProposal =
-                                          order.status === 'PURCHASING'
-                                            ? (order.proposals?.find(
-                                                (p) => p.status === 'pending',
-                                              ) ?? null)
-                                            : null;
-
-                                        return (
-                                          <article key={order.id} className="order-card">
-                                            <div className="order-card-head">
-                                              <div>
-                                                <div
-                                                  style={{
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: 8,
-                                                    flexWrap: 'wrap',
-                                                    marginBottom: 4,
-                                                  }}
-                                                >
-                                                  <span
-                                                    className="mono"
-                                                    style={{
-                                                      fontWeight: 700,
-                                                      fontSize: '0.86rem',
-                                                      color: 'var(--brand-teal)',
-                                                    }}
-                                                  >
-                                                    {order.orderCode}
-                                                  </span>
-                                                  <span className="badge badge-teal">
-                                                    {isReadyIndo ? (
-                                                      <Package size={12} />
-                                                    ) : (
-                                                      <Plane size={12} />
-                                                    )}
-                                                    {isReadyIndo
-                                                      ? 'Ready Indo (Kurir Lokal)'
-                                                      : 'PO Handcarry'}
-                                                  </span>
-                                                  {waitingForDpSettlement &&
-                                                    order.status !== 'AWAITING_PAYMENT' &&
-                                                    order.status !== 'PENDING_CONFIRMATION' &&
-                                                    order.status !== 'CANCELLED' && (
-                                                      <span className="badge badge-amber">
-                                                        <AlertCircle size={12} />
-                                                        Menunggu Pelunasan 50% (
-                                                        {formatIDR(order.remainingAmountIdr)})
-                                                      </span>
-                                                    )}
-                                                </div>
-                                                <h3 style={{ fontSize: '1.12rem' }}>
-                                                  {order.itemTitle}
-                                                </h3>
-                                                <p
-                                                  style={{
-                                                    fontSize: '0.86rem',
-                                                    color: 'var(--ink-secondary)',
-                                                    marginTop: 2,
-                                                  }}
-                                                >
-                                                  Qty {order.quantity} · {order.estWeightKg} kg
-                                                  {order.shippingAddress
-                                                    ? ` · ${order.shippingAddress}`
-                                                    : ''}
-                                                </p>
-                                              </div>
-                                              <div style={{ textAlign: 'right' }}>
-                                                <span
-                                                  className="mono"
-                                                  style={{ fontSize: '1.12rem', fontWeight: 700 }}
-                                                >
-                                                  {formatIDR(order.totalIdr)}
-                                                </span>
-                                                <span
-                                                  style={{
-                                                    display: 'block',
-                                                    fontSize: '0.8rem',
-                                                    color: 'var(--ink-muted)',
-                                                  }}
-                                                >
-                                                  Masuk Rekber: {formatIDR(order.paidAmountIdr)}
-                                                </span>
-                                              </div>
-                                            </div>
-
-                                            <OrderTimeline
-                                              fulfillmentMode={order.fulfillmentMode}
-                                              status={order.status}
-                                              escrowStatus={order.escrowStatus}
-                                              remainingAmountIdr={order.remainingAmountIdr}
-                                            />
-
-                                            {order.trackingNumber && (
-                                              <div className="order-meta-strip">
-                                                <div>
-                                                  <span className="metric-cell-label">
-                                                    Kurir Lokal Terkirim
-                                                  </span>
-                                                  <span
-                                                    className="metric-cell-value"
-                                                    style={{
-                                                      display: 'inline-flex',
-                                                      alignItems: 'center',
-                                                      gap: 6,
-                                                    }}
-                                                  >
-                                                    <Truck size={15} color="var(--brand-teal)" />
-                                                    {order.domesticCourier}
-                                                  </span>
-                                                </div>
-                                                <div>
-                                                  <span className="metric-cell-label">
-                                                    No. Resi / Info Driver
-                                                  </span>
-                                                  <span className="metric-cell-value mono">
-                                                    {order.trackingNumber}
-                                                  </span>
-                                                </div>
-                                              </div>
-                                            )}
-
-                                            {pendingProposal && (
-                                              <div className="pending-proposal-banner" role="status">
-                                                <div className="pending-proposal-info">
-                                                  <span className="pending-proposal-title">
-                                                    <AlertCircle size={15} />
-                                                    Update Kondisi Toko Terkirim — Menunggu Respons Penitip
-                                                  </span>
-                                                  <p className="pending-proposal-detail">
-                                                    {pendingProposal.proposalType === 'OUT_OF_STOCK'
-                                                      ? 'Usulan: Barang habis di toko (refund penuh).'
-                                                      : pendingProposal.proposalType === 'SUBSTITUTE_ITEM'
-                                                        ? `Usulan pengganti: ${pendingProposal.proposedTitle}${pendingProposal.proposedForeignPrice ? ` (${pendingProposal.proposedForeignPrice} ${order.currencyCode})` : ''}.`
-                                                        : `Usulan harga baru: ${pendingProposal.proposedForeignPrice} ${order.currencyCode}.`}
-                                                    {pendingProposal.reason
-                                                      ? ` Alasan: ${pendingProposal.reason}`
-                                                      : ''}
-                                                  </p>
-                                                </div>
-                                                <button
-                                                  type="button"
-                                                  className="btn btn-danger-outline btn-sm"
-                                                  disabled={busyId === order.id}
-                                                  onClick={() =>
-                                                    handleWithdrawProposal(
-                                                      order.id,
-                                                      pendingProposal.id,
-                                                    )
-                                                  }
-                                                >
-                                                  Batalkan Update
-                                                </button>
-                                              </div>
-                                            )}
-
-                                            <div className="order-actions-row">
-                                              <span
-                                                style={{
-                                                  fontSize: '0.84rem',
-                                                  color: 'var(--ink-secondary)',
-                                                }}
-                                              >
-                                                {order.itemNotes || 'Tidak ada catatan tambahan.'}
-                                              </span>
-
-                                              <div className="order-actions-btns">
-                                                {order.status === 'PENDING_CONFIRMATION' && (
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-teal"
-                                                    disabled={busyId === order.id}
-                                                    onClick={() => handleConfirmOrder(order.id)}
-                                                  >
-                                                    <CheckCircle2 size={16} />
-                                                    Terima &amp; Kunci Slot
-                                                  </button>
-                                                )}
-
-                                                {order.status === 'PURCHASING' && (
-                                                  <>
-                                                    <button
-                                                      type="button"
-                                                      className="btn btn-outline btn-sm"
-                                                      disabled={Boolean(pendingProposal)}
-                                                      title={
-                                                        pendingProposal
-                                                          ? 'Sudah ada update kondisi toko yang menunggu respons Penitip'
-                                                          : undefined
-                                                      }
-                                                      onClick={() => setProposalTarget(order)}
-                                                    >
-                                                      <AlertCircle size={15} />
-                                                      {pendingProposal
-                                                        ? 'Update Terkirim (Menunggu)'
-                                                        : 'Info Toko / Harga'}
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      className={
-                                                        isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'
-                                                      }
-                                                      disabled={Boolean(pendingProposal)}
-                                                      title={
-                                                        pendingProposal
-                                                          ? 'Terkunci sementara sampai Penitip merespons update kondisi toko'
-                                                          : undefined
-                                                      }
-                                                      onClick={() => setReceiptTarget(order)}
-                                                    >
-                                                      <Receipt size={16} />
-                                                      {isReadyIndo
-                                                        ? 'Upload Foto Packing (Opsional)'
-                                                        : 'Upload Struk & Handcarry'}
-                                                    </button>
-                                                  </>
-                                                )}
-
-                                                {order.status === 'DISPUTED' && (
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-danger-outline btn-sm"
-                                                    disabled={busyId === order.id}
-                                                    onClick={() => handleDisputeRefund(order.id)}
-                                                  >
-                                                    Setujui Refund Penuh
-                                                  </button>
-                                                )}
-
-                                                {canShipNow && (
-                                                  <button
-                                                    type="button"
-                                                    className="btn btn-primary"
-                                                    onClick={() => {
-                                                      setShipTargets([order]);
-                                                      setCourier(
-                                                        isReadyIndo ? 'GoSend Instant' : 'JNE Regular',
-                                                      );
-                                                      setTrackingNumber('');
-                                                      setError('');
-                                                    }}
-                                                  >
-                                                    <Truck size={16} />
-                                                    Kirim via Kurir Lokal (Input Resi)
-                                                  </button>
-                                                )}
-
-                                                {!isReadyIndo &&
-                                                  order.status === 'IN_TRANSIT' &&
-                                                  waitingForDpSettlement && (
-                                                    <button
-                                                      type="button"
-                                                      className="btn btn-outline"
-                                                      disabled
-                                                    >
-                                                      Kirim Terkunci — Tunggu Pelunasan 50%
-                                                    </button>
-                                                  )}
-                                              </div>
-                                            </div>
-
-                                            <OrderActivityLog order={order} />
-                                          </article>
-                                        );
-                                      })}
-                                    </div>
-                                  )}
-                                </div>
+                                  </td>
+                                </tr>
                               );
                             })}
-                          </div>
-                        )}
-                      </section>
-                    );
-                  })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile Stacked Rows: Per Penitip */}
+                      <div className="studio-mobile-rows">
+                        {pagedBundles.map((bundle) => {
+                          const openDrawer = () =>
+                            setDrawerState({
+                              type: 'client',
+                              id: bundle.key,
+                              listKeys: clientBundles.map((b) => b.key),
+                            });
+                          return (
+                            <div key={bundle.key} className="studio-mobile-row">
+                              <div className="studio-mobile-row-body">
+                                <div className="studio-mobile-row-top">
+                                  <button
+                                    type="button"
+                                    className="studio-row-title-btn"
+                                    onClick={openDrawer}
+                                  >
+                                    {bundle.clientName} · {bundle.clientCity}
+                                  </button>
+                                  <span className="mono" style={{ fontWeight: 700 }}>
+                                    {formatIDR(bundle.totalIdr)}
+                                  </span>
+                                </div>
+                                <div className="studio-row-sub">
+                                  {bundle.routeLabel} · {bundle.orders.length} item (
+                                  {bundle.totalWeightKg.toFixed(1)} kg)
+                                </div>
+                                <div className="studio-mobile-row-foot">
+                                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                    {bundle.readyToShipOrders.length > 0 && (
+                                      <span className="badge badge-emerald">
+                                        {bundle.readyToShipOrders.length} siap kirim
+                                      </span>
+                                    )}
+                                  </div>
+                                  {bundle.readyToShipOrders.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={() => {
+                                        setShipTargets(bundle.readyToShipOrders);
+                                        setCourier(
+                                          bundle.fulfillmentMode === 'ready_indo'
+                                            ? 'GoSend Instant'
+                                            : 'JNE Regular',
+                                        );
+                                        setTrackingNumber('');
+                                        setError('');
+                                      }}
+                                    >
+                                      Kirim 1 Resi ({bundle.readyToShipOrders.length})
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      onClick={openDrawer}
+                                    >
+                                      Buka Paket
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      {/* Desktop Table: Rekap Belanja */}
+                      <div className="studio-desktop-table-wrap">
+                        <table className="studio-data-table">
+                          <thead>
+                            <tr>
+                              <th>Nama Barang &amp; Rute</th>
+                              <th>Total Qty</th>
+                              <th>Status Belanja</th>
+                              <th style={{ textAlign: 'right' }}>Est. Modal Toko</th>
+                              <th style={{ textAlign: 'right' }}>Aksi Belanja Massal</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {pagedShopping.map((item) => {
+                              const allPurchasingOrders = [
+                                ...item.unboughtOrders,
+                                ...item.lockedOrders,
+                              ];
+                              const openDrawer = () =>
+                                setDrawerState({
+                                  type: 'item',
+                                  id: item.key,
+                                  listKeys: shoppingItems.map((i) => i.key),
+                                });
+                              return (
+                                <tr key={item.key} onClick={openDrawer}>
+                                  <td>
+                                    <button
+                                      type="button"
+                                      className="studio-row-title-btn"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openDrawer();
+                                      }}
+                                    >
+                                      {item.itemTitle}
+                                    </button>
+                                    <div className="studio-row-sub">
+                                      <Store size={11} style={{ verticalAlign: 'middle' }} />{' '}
+                                      {item.tripLabel} · {item.routeLabel}
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <div className="mono studio-row-title">{item.totalQty} pcs</div>
+                                    <div className="studio-row-sub">
+                                      {item.orders.length} order · {item.totalWeightKg.toFixed(1)}{' '}
+                                      kg
+                                    </div>
+                                  </td>
+                                  <td>
+                                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                      {item.unboughtQty > 0 ? (
+                                        <span className="badge badge-teal">
+                                          Perlu beli: {item.unboughtQty} pcs (
+                                          {item.unboughtOrders.length} order)
+                                        </span>
+                                      ) : (
+                                        <span className="badge badge-emerald">
+                                          Semua sudah diproses
+                                        </span>
+                                      )}
+                                      {item.lockedOrders.length > 0 && (
+                                        <span className="badge badge-amber">
+                                          <Lock size={11} />
+                                          {item.lockedOrders.length} terkunci
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td style={{ textAlign: 'right' }}>
+                                    <div className="mono studio-row-title">
+                                      {item.totalForeignSpend.toLocaleString('id-ID')}{' '}
+                                      {item.currencyCode}
+                                    </div>
+                                    <div className="studio-row-sub">
+                                      @ {item.unitForeignPrice.toLocaleString('id-ID')}{' '}
+                                      {item.currencyCode}
+                                    </div>
+                                  </td>
+                                  <td
+                                    style={{ textAlign: 'right' }}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {allPurchasingOrders.length > 0 ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-primary btn-sm"
+                                        onClick={() =>
+                                          setBulkReceiptTarget({
+                                            orders: allPurchasingOrders,
+                                            itemLabel: item.itemTitle,
+                                          })
+                                        }
+                                      >
+                                        <Camera size={14} />
+                                        Upload 1 Struk ({item.unboughtOrders.length}
+                                        {item.lockedOrders.length > 0
+                                          ? `+${item.lockedOrders.length} terkunci`
+                                          : ''}
+                                        )
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        onClick={openDrawer}
+                                      >
+                                        Lihat Penitip
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Mobile Stacked Rows: Rekap Belanja */}
+                      <div className="studio-mobile-rows">
+                        {pagedShopping.map((item) => {
+                          const allPurchasingOrders = [
+                            ...item.unboughtOrders,
+                            ...item.lockedOrders,
+                          ];
+                          const openDrawer = () =>
+                            setDrawerState({
+                              type: 'item',
+                              id: item.key,
+                              listKeys: shoppingItems.map((i) => i.key),
+                            });
+                          return (
+                            <div key={item.key} className="studio-mobile-row">
+                              <div className="studio-mobile-row-body">
+                                <button
+                                  type="button"
+                                  className="studio-mobile-row-item"
+                                  onClick={openDrawer}
+                                >
+                                  <strong>{item.itemTitle}</strong>
+                                  <span>
+                                    Total {item.totalQty} pcs ({item.orders.length} order) ·{' '}
+                                    {item.routeLabel}
+                                  </span>
+                                </button>
+                                <div className="studio-mobile-row-foot">
+                                  <span className="mono" style={{ fontWeight: 700 }}>
+                                    {item.totalForeignSpend.toLocaleString('id-ID')}{' '}
+                                    {item.currencyCode}
+                                  </span>
+                                  {allPurchasingOrders.length > 0 ? (
+                                    <button
+                                      type="button"
+                                      className="btn btn-primary btn-sm"
+                                      onClick={() =>
+                                        setBulkReceiptTarget({
+                                          orders: allPurchasingOrders,
+                                          itemLabel: item.itemTitle,
+                                        })
+                                      }
+                                    >
+                                      Upload 1 Struk ({item.unboughtOrders.length})
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-outline btn-sm"
+                                      onClick={openDrawer}
+                                    >
+                                      Lihat Penitip
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {/* Pagination Footer */}
+                  <div className="studio-pagination-bar">
+                    <span className="studio-pagination-info">
+                      Menampilkan <strong>{totalItems === 0 ? 0 : pageStart + 1}–{pageEnd}</strong>{' '}
+                      dari <strong>{totalItems}</strong>
+                    </span>
+
+                    <div className="studio-pagination-controls">
+                      <label className="studio-page-size">
+                        Baris:
+                        <select
+                          aria-label="Jumlah baris per halaman"
+                          value={orderPageSize}
+                          onChange={(e) => {
+                            setOrderPageSize(Number(e.target.value));
+                            setOrderPage(1);
+                          }}
+                        >
+                          <option value={25}>25</option>
+                          <option value={50}>50</option>
+                          <option value={100}>100</option>
+                        </select>
+                      </label>
+
+                      <div className="studio-page-btns">
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          disabled={safePage <= 1}
+                          onClick={() => setOrderPage(Math.max(1, safePage - 1))}
+                        >
+                          ← Prev
+                        </button>
+                        <span className="mono">
+                          {safePage} / {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setOrderPage(Math.min(totalPages, safePage + 1))}
+                        >
+                          Next →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              );
-            })()
-          )}
+
+                {/* Floating Bulk Action Bar */}
+                {orderViewMode === 'orders' && selectedOrderIds.length > 0 && (
+                  <div className="studio-bulk-bar" role="region" aria-label="Aksi massal">
+                    <div className="studio-bulk-bar-info">
+                      <span className="badge badge-teal">{selectedOrderIds.length} dipilih</span>
+                      <span>
+                        {confirmableSelectedCount} perlu konfirmasi · {receiptSelectedCount} tahap
+                        belanja
+                      </span>
+                    </div>
+                    <div className="studio-bulk-bar-actions">
+                      <button
+                        type="button"
+                        className="btn btn-teal btn-sm"
+                        disabled={bulkBusy || confirmableSelectedCount === 0}
+                        onClick={() => handleBulkConfirm()}
+                      >
+                        Terima &amp; Kunci Slot ({confirmableSelectedCount})
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={bulkBusy || receiptSelectedCount === 0}
+                        onClick={() => setBulkReceiptTarget({ orders: selectedOrders })}
+                      >
+                        Upload 1 Struk Belanja ({receiptSelectedCount})
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setSelectedOrderIds([])}
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
 
@@ -1503,6 +2290,78 @@ export function JastiperStudioPage({
             </form>
           </div>
         </div>
+      )}
+
+      <StudioOrderDrawer
+        drawer={drawerState}
+        orders={filteredOrders}
+        clientBundles={clientBundles}
+        shoppingItems={shoppingItems}
+        busyId={busyId}
+        disputeReplies={disputeReplies}
+        onDisputeReplyChange={(orderId, value) =>
+          setDisputeReplies((prev) => ({ ...prev, [orderId]: value }))
+        }
+        onClose={() => setDrawerState(null)}
+        onNavigate={(delta) => {
+          if (!drawerState) return;
+          if (drawerState.type === 'order') {
+            const idx = drawerState.listKeys.indexOf(drawerState.id);
+            const next = drawerState.listKeys[idx + delta];
+            if (next !== undefined) setDrawerState({ ...drawerState, id: next });
+          } else {
+            const idx = drawerState.listKeys.indexOf(drawerState.id);
+            const next = drawerState.listKeys[idx + delta];
+            if (next !== undefined) setDrawerState({ ...drawerState, id: next });
+          }
+        }}
+        onSelectOrder={(orderId) =>
+          setDrawerState({
+            type: 'order',
+            id: orderId,
+            listKeys: filteredOrders.map((o) => o.id),
+          })
+        }
+        onConfirmOrder={handleConfirmOrder}
+        onOpenProposal={(order) => setProposalTarget(order)}
+        onOpenReceipt={(order) => setReceiptTarget(order)}
+        onOpenBulkReceipt={(orderIds, itemLabel) => {
+          const targets = jastiperOrders.filter((o) => orderIds.includes(o.id));
+          setBulkReceiptTarget({ orders: targets, itemLabel });
+        }}
+        onOpenShip={(targets) => {
+          setShipTargets(targets);
+          setCourier(
+            targets[0]?.fulfillmentMode === 'ready_indo' ? 'GoSend Instant' : 'JNE Regular',
+          );
+          setTrackingNumber('');
+          setError('');
+        }}
+        onWithdrawProposal={handleWithdrawProposal}
+        onRespondDispute={handleRespondDispute}
+      />
+
+      {bulkReceiptTarget && (
+        <BulkReceiptModal
+          orders={bulkReceiptTarget.orders}
+          itemLabel={bulkReceiptTarget.itemLabel}
+          onClose={() => setBulkReceiptTarget(null)}
+          onCompleted={(res) => {
+            setBulkReceiptTarget(null);
+            setSelectedOrderIds([]);
+            setBulkBanner({
+              type: res.skipped.length > 0 ? 'warn' : 'ok',
+              title: `${res.succeeded.length} pesanan berhasil ditandai sudah dibeli${
+                res.skipped.length > 0 ? `, ${res.skipped.length} dilewati` : ''
+              }.`,
+              detail:
+                res.skipped.length > 0
+                  ? `Dilewati: ${res.skipped.map((s) => `${s.orderCode} (${s.reason})`).join(', ')}`
+                  : 'Foto struk berhasil disimpan ke semua pesanan yang memenuhi syarat.',
+            });
+            onRefresh();
+          }}
+        />
       )}
     </div>
   );

@@ -1206,5 +1206,136 @@ describe('JastipGo Full-Stack API Integration', () => {
     expect(ordersRes.body.orders).toHaveLength(5);
     expect(queryCount).toBeLessThanOrEqual(6);
   });
+
+  it('supports best-effort bulk-confirm and bulk-receipt while skipping locked or ineligible orders', async () => {
+    const jastiper = await registerUser({
+      name: 'Jastiper Bulk Ops',
+      email: 'jastiper-bulk@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta',
+    });
+    const client = await registerUser({
+      name: 'Client Bulk Ops',
+      email: 'client-bulk@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Bandung',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Tokyo Bulk Test',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 110,
+        feeType: 'flat',
+        feeValue: 50000,
+        baggageTotalKg: 20,
+      });
+    const tripId = tripRes.body.trip.id;
+
+    const o1 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        itemTitle: 'Matcha KitKat',
+        quantity: 1,
+        estWeightKg: 0.3,
+        foreignPrice: 1400,
+        shippingAddress: 'Bandung',
+      });
+    const o2 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        itemTitle: 'Matcha KitKat',
+        quantity: 2,
+        estWeightKg: 0.6,
+        foreignPrice: 1400,
+        shippingAddress: 'Bandung',
+      });
+    const o3 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        itemTitle: 'Matcha KitKat',
+        quantity: 1,
+        estWeightKg: 0.3,
+        foreignPrice: 1400,
+        shippingAddress: 'Bandung',
+      });
+
+    const id1 = o1.body.order.id;
+    const id2 = o2.body.order.id;
+    const id3 = o3.body.order.id;
+
+    // Confirm o1 and o2 in bulk
+    const confirmRes = await request(app)
+      .post('/api/orders/bulk-confirm')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ orderIds: [id1, id2, 999999] });
+
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.succeeded).toHaveLength(2);
+    expect(confirmRes.body.succeeded.map((o: { status: string }) => o.status)).toEqual([
+      'AWAITING_PAYMENT',
+      'AWAITING_PAYMENT',
+    ]);
+    expect(confirmRes.body.skipped).toHaveLength(1);
+    expect(confirmRes.body.skipped[0].orderId).toBe(999999);
+
+    // Client pays o1 and o2 -> both enter PURCHASING
+    await request(app)
+      .post(`/api/orders/${id1}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentPlan: 'dp_50' });
+    await request(app)
+      .post(`/api/orders/${id2}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentPlan: 'dp_50' });
+
+    // Lock o2 with a pending store proposal
+    await request(app)
+      .post(`/api/orders/${id2}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        proposalType: 'PRICE_CHANGE',
+        proposedForeignPrice: 1600,
+        reason: 'Harga naik',
+      });
+
+    // Bulk upload receipt for [id1 (ready), id2 (locked), id3 (still PENDING_CONFIRMATION)]
+    const receiptRes = await request(app)
+      .post('/api/orders/bulk-receipt')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        orderIds: [id1, id2, id3],
+        imageDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        note: 'Beli di Don Quijote',
+      });
+
+    expect(receiptRes.status).toBe(200);
+    expect(receiptRes.body.succeeded).toHaveLength(1);
+    expect(receiptRes.body.succeeded[0].id).toBe(id1);
+    expect(receiptRes.body.succeeded[0].status).toBe('IN_TRANSIT');
+    expect(receiptRes.body.skipped).toHaveLength(2);
+    expect(receiptRes.body.skipped.map((s: { orderId: number }) => s.orderId).sort()).toEqual(
+      [id2, id3].sort(),
+    );
+  });
 });
+
 

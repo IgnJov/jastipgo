@@ -166,7 +166,11 @@ describe('JastiperStudioPage pending store update lock & withdraw', () => {
       />,
     );
 
-    // Indicator banner visible
+    // Open the Slide-Over Detail Drawer by clicking the order code
+    const orderBtns = screen.getAllByRole('button', { name: /JG-202612-0050/i });
+    fireEvent.click(orderBtns[0]);
+
+    // Indicator banner visible inside drawer
     expect(screen.getByText(/Update Kondisi Toko Terkirim — Menunggu Respons Penitip/i)).toBeTruthy();
 
     // Both buttons disabled
@@ -184,7 +188,7 @@ describe('JastiperStudioPage pending store update lock & withdraw', () => {
     });
     expect(onRefresh).toHaveBeenCalled();
 
-    // Activity log toggle present on card
+    // Activity log toggle present in drawer
     expect(screen.getByRole('button', { name: /Lihat Riwayat Aktivitas \(2\)/i })).toBeTruthy();
   });
 });

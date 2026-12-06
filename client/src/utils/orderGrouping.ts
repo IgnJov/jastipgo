@@ -195,3 +195,241 @@ export function groupOrdersByJastipAndPenitip(
 
   return groups;
 }
+
+export type GranularOrderStage =
+  | 'all'
+  | 'confirm'
+  | 'purchasing'
+  | 'ready_ship'
+  | 'waiting'
+  | 'disputed'
+  | 'done';
+
+export type StudioOrderSort = 'action_first' | 'newest' | 'client_asc' | 'value_desc';
+
+export interface ClientBundle {
+  key: string;
+  tripId: number | null;
+  trip: Trip | null;
+  tripLabel: string;
+  routeLabel: string;
+  fulfillmentMode: FulfillmentMode | 'custom';
+  clientId: number;
+  clientName: string;
+  clientCity: string;
+  shippingAddress: string;
+  orders: Order[];
+  totalIdr: number;
+  totalWeightKg: number;
+  readyToShipOrders: Order[];
+  needsConfirmOrders: Order[];
+}
+
+export interface ShoppingItemSummary {
+  key: string;
+  tripId: number | null;
+  tripLabel: string;
+  routeLabel: string;
+  itemTitle: string;
+  currencyCode: string;
+  unitForeignPrice: number;
+  orders: Order[];
+  totalQty: number;
+  unboughtQty: number;
+  unboughtOrders: Order[];
+  lockedOrders: Order[];
+  totalForeignSpend: number;
+  totalWeightKg: number;
+}
+
+export function getOrderStage(order: Order): Exclude<GranularOrderStage, 'all'> {
+  if (order.status === 'DISPUTED') return 'disputed';
+  if (order.status === 'COMPLETED' || order.status === 'CANCELLED') return 'done';
+  if (order.status === 'PENDING_CONFIRMATION') return 'confirm';
+  if (order.status === 'PURCHASING' && hasPendingStoreProposal(order)) return 'waiting';
+  if (isOrderReadyToShip(order)) return 'ready_ship';
+  if (order.status === 'PURCHASING') return 'purchasing';
+  return 'waiting';
+}
+
+function getStagePriority(stage: Exclude<GranularOrderStage, 'all'>): number {
+  const order: Record<Exclude<GranularOrderStage, 'all'>, number> = {
+    disputed: 0,
+    confirm: 1,
+    ready_ship: 2,
+    purchasing: 3,
+    waiting: 4,
+    done: 5,
+  };
+  return order[stage] ?? 9;
+}
+
+export function getOrderStageCounts(orders: Order[]): Record<GranularOrderStage, number> {
+  const counts: Record<GranularOrderStage, number> = {
+    all: orders.length,
+    confirm: 0,
+    purchasing: 0,
+    ready_ship: 0,
+    waiting: 0,
+    disputed: 0,
+    done: 0,
+  };
+  for (const o of orders) {
+    counts[getOrderStage(o)] += 1;
+  }
+  return counts;
+}
+
+export function filterAndSortStudioOrders(
+  orders: Order[],
+  opts: {
+    tripFilter: string;
+    stage: GranularOrderStage;
+    search: string;
+    sort: StudioOrderSort;
+  },
+): Order[] {
+  const q = opts.search.trim().toLowerCase();
+  const filtered = orders.filter((o) => {
+    if (opts.tripFilter !== 'all') {
+      if (opts.tripFilter === 'custom') {
+        if (o.tripId != null) return false;
+      } else if (String(o.tripId) !== opts.tripFilter) {
+        return false;
+      }
+    }
+    if (opts.stage !== 'all' && getOrderStage(o) !== opts.stage) return false;
+    if (q) {
+      const hay = `${o.orderCode} ${o.clientName} ${o.clientCity} ${o.itemTitle} ${o.shippingAddress}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    if (opts.sort === 'action_first') {
+      const pa = getStagePriority(getOrderStage(a));
+      const pb = getStagePriority(getOrderStage(b));
+      if (pa !== pb) return pa - pb;
+      return b.id - a.id;
+    }
+    if (opts.sort === 'newest') return b.id - a.id;
+    if (opts.sort === 'client_asc') return a.clientName.localeCompare(b.clientName);
+    if (opts.sort === 'value_desc') return b.totalIdr - a.totalIdr;
+    return 0;
+  });
+}
+
+export function buildClientBundles(orders: Order[], trips: Trip[]): ClientBundle[] {
+  const tripMap = new Map<number, Trip>(trips.map((t) => [t.id, t]));
+  const map = new Map<string, ClientBundle>();
+
+  for (const o of orders) {
+    const trip = o.tripId != null ? tripMap.get(o.tripId) ?? null : null;
+    const tripKey = trip ? `trip-${trip.id}` : 'custom';
+    const key = `${tripKey}:${o.clientId}`;
+
+    let bundle = map.get(key);
+    if (!bundle) {
+      const tripLabel = trip
+        ? trip.title || `${trip.destinationCity} (${trip.airportCode})`
+        : 'Pesanan Custom (Papan Titip Barang)';
+      const routeLabel = trip
+        ? trip.fulfillmentMode === 'ready_indo'
+          ? `${trip.originCity} · Ready Indo`
+          : `${trip.airportCode || trip.destinationCity} → CGK`
+        : 'Custom Request';
+      bundle = {
+        key,
+        tripId: trip ? trip.id : null,
+        trip,
+        tripLabel,
+        routeLabel,
+        fulfillmentMode: trip ? trip.fulfillmentMode : 'custom',
+        clientId: o.clientId,
+        clientName: o.clientName,
+        clientCity: o.clientCity,
+        shippingAddress: o.shippingAddress,
+        orders: [],
+        totalIdr: 0,
+        totalWeightKg: 0,
+        readyToShipOrders: [],
+        needsConfirmOrders: [],
+      };
+      map.set(key, bundle);
+    }
+
+    bundle.orders.push(o);
+    bundle.totalIdr += o.totalIdr;
+    bundle.totalWeightKg = Number((bundle.totalWeightKg + o.estWeightKg).toFixed(2));
+    if (isOrderReadyToShip(o)) bundle.readyToShipOrders.push(o);
+    if (o.status === 'PENDING_CONFIRMATION') bundle.needsConfirmOrders.push(o);
+  }
+
+  return Array.from(map.values()).sort((a, b) => {
+    if (b.readyToShipOrders.length !== a.readyToShipOrders.length) {
+      return b.readyToShipOrders.length - a.readyToShipOrders.length;
+    }
+    if (b.needsConfirmOrders.length !== a.needsConfirmOrders.length) {
+      return b.needsConfirmOrders.length - a.needsConfirmOrders.length;
+    }
+    return b.totalIdr - a.totalIdr;
+  });
+}
+
+export function buildShoppingItems(orders: Order[], trips: Trip[]): ShoppingItemSummary[] {
+  const tripMap = new Map<number, Trip>(trips.map((t) => [t.id, t]));
+  const map = new Map<string, ShoppingItemSummary>();
+
+  for (const o of orders) {
+    const trip = o.tripId != null ? tripMap.get(o.tripId) ?? null : null;
+    const tripKey = trip ? `trip-${trip.id}` : 'custom';
+    const key = `${tripKey}:${o.itemTitle.trim().toLowerCase()}`;
+
+    let item = map.get(key);
+    if (!item) {
+      const tripLabel = trip
+        ? trip.title || `${trip.destinationCity} (${trip.airportCode})`
+        : 'Pesanan Custom';
+      const routeLabel = trip
+        ? trip.fulfillmentMode === 'ready_indo'
+          ? trip.originCity
+          : `${trip.airportCode || trip.destinationCity} → CGK`
+        : 'Custom';
+      item = {
+        key,
+        tripId: trip ? trip.id : null,
+        tripLabel,
+        routeLabel,
+        itemTitle: o.itemTitle,
+        currencyCode: o.currencyCode || 'IDR',
+        unitForeignPrice: o.foreignPrice,
+        orders: [],
+        totalQty: 0,
+        unboughtQty: 0,
+        unboughtOrders: [],
+        lockedOrders: [],
+        totalForeignSpend: 0,
+        totalWeightKg: 0,
+      };
+      map.set(key, item);
+    }
+
+    item.orders.push(o);
+    item.totalQty += o.quantity;
+    item.totalForeignSpend += o.foreignPrice * o.quantity;
+    item.totalWeightKg = Number((item.totalWeightKg + o.estWeightKg).toFixed(2));
+    if (o.status === 'PURCHASING' && !isOrderReadyToShip(o)) {
+      if (hasPendingStoreProposal(o)) item.lockedOrders.push(o);
+      else {
+        item.unboughtQty += o.quantity;
+        item.unboughtOrders.push(o);
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) => b.unboughtQty - a.unboughtQty || b.totalQty - a.totalQty,
+  );
+}
+
