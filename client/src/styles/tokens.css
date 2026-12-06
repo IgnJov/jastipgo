@@ -1,0 +1,57 @@
+:root {
+  /* Palette: Option A — Boarding Pass & Travel Editorial */
+  --bg-paper: #F8F6F1;
+  --bg-surface: #FFFFFF;
+  --bg-tint: #F1EDE4;
+  --bg-subtle: #EAE5D9;
+
+  --ink-primary: #14212B;
+  --ink-secondary: #465664;
+  --ink-muted: #657482;
+
+  /* Committed Brand Region: Deep Maritime Teal */
+  --brand-teal: #0F4C5C;
+  --brand-teal-deep: #0B3844;
+  --brand-teal-soft: #E5F0F2;
+  --brand-teal-border: #B5D2D8;
+
+  /* Primary Action: Vermilion Passport Stamp */
+  --accent-stamp: #D94E28;
+  --accent-stamp-hover: #BC3E1B;
+  --accent-stamp-soft: #FDEEE9;
+  --accent-gold: #E6A15C;
+
+  /* Semantic Status */
+  --status-emerald: #16653E;
+  --status-emerald-soft: #E6F5EC;
+  --status-emerald-border: #B2DFC4;
+
+  --status-amber: #9A5506;
+  --status-amber-soft: #FEF3DF;
+  --status-amber-border: #F2D094;
+
+  --status-crimson: #B42318;
+  --status-crimson-soft: #FEECEB;
+  --status-crimson-border: #F4B9B4;
+
+  /* Borders & Radii (declare elevation once — hairline borders + subtle ticket notch) */
+  --border-hairline: #DDD7C9;
+  --border-strong: #C9C0AF;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Layout */
+  --max-width: 1240px;
+  --header-height: 64px;
+  --mobile-nav-height: 64px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

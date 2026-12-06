@@ -1,0 +1,153 @@
+import type { CustomRequest, Order, Trip, User } from '../types';
+
+const TOKEN_STORAGE_KEY = 'jastipgo_auth_token';
+
+export function getStoredToken(): string {
+  return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+}
+
+export function setStoredToken(token: string): void {
+  if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  else localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(url, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Terjadi kesalahan (HTTP ${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  // Auth
+  register: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'client' | 'jastiper';
+    city: string;
+    phone?: string;
+  }) =>
+    apiFetch<{ token: string; user: User }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { email: string; password: string }) =>
+    apiFetch<{ token: string; user: User }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () => apiFetch<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  me: () => apiFetch<{ user: User; escrowHeldIdr: number }>('/api/auth/me'),
+
+  // Trips
+  listTrips: (params: { mode?: string; country?: string; search?: string; mine?: boolean } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.mode && params.mode !== 'all') qs.set('mode', params.mode);
+    if (params.country && params.country !== 'all') qs.set('country', params.country);
+    if (params.search) qs.set('search', params.search);
+    if (params.mine) qs.set('mine', 'true');
+    const q = qs.toString();
+    return apiFetch<{ trips: Trip[] }>(`/api/trips${q ? `?${q}` : ''}`);
+  },
+
+  createTrip: (payload: Record<string, unknown>) =>
+    apiFetch<{ trip: Trip }>('/api/trips', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Custom Requests
+  listRequests: (params: { mode?: string; country?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.mode && params.mode !== 'all') qs.set('mode', params.mode);
+    if (params.country && params.country !== 'all') qs.set('country', params.country);
+    const q = qs.toString();
+    return apiFetch<{ requests: CustomRequest[] }>(`/api/requests${q ? `?${q}` : ''}`);
+  },
+
+  createRequest: (payload: Record<string, unknown>) =>
+    apiFetch<{ request: CustomRequest }>('/api/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  ikutTitip: (requestId: number) =>
+    apiFetch<{ request: CustomRequest }>(`/api/requests/${requestId}/ikut-titip`, {
+      method: 'POST',
+    }),
+
+  createOffer: (requestId: number, payload: Record<string, unknown>) =>
+    apiFetch<{ offer: unknown }>(`/api/requests/${requestId}/offers`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  acceptOffer: (requestId: number, offerId: number, shippingAddress: string) =>
+    apiFetch<{ order: Order }>(`/api/requests/${requestId}/offers/${offerId}/accept`, {
+      method: 'POST',
+      body: JSON.stringify({ shippingAddress }),
+    }),
+
+  // Orders & Rekber
+  listOrders: () => apiFetch<{ orders: Order[] }>('/api/orders'),
+
+  createOrder: (payload: Record<string, unknown>) =>
+    apiFetch<{ order: Order }>('/api/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  confirmOrder: (orderId: number) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/confirm`, { method: 'POST' }),
+
+  payOrder: (orderId: number, payload: { paymentMethod: string; paymentPlan: 'full' | 'dp_50' }) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  settleOrder: (orderId: number, payload: { paymentMethod: string }) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/settle`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  uploadReceipt: (
+    orderId: number,
+    payload: { imageDataUrl: string; actualForeignPrice?: number; note?: string },
+  ) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/receipt`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  shipOrder: (orderId: number, payload: { domesticCourier: string; trackingNumber: string }) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/ship`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  completeOrder: (orderId: number) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/complete`, { method: 'POST' }),
+
+  cancelOrder: (orderId: number, reason: string) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+};
