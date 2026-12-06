@@ -132,6 +132,41 @@ export async function initSchema(db: Db): Promise<void> {
       note TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `CREATE TABLE IF NOT EXISTS order_proposals (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      proposal_type TEXT NOT NULL CHECK (proposal_type IN ('PRICE_CHANGE', 'SUBSTITUTE_ITEM', 'OUT_OF_STOCK')),
+      proposed_title TEXT NOT NULL DEFAULT '',
+      proposed_foreign_price DOUBLE PRECISION,
+      reason TEXT NOT NULL DEFAULT '',
+      photo_url TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    )`,
+    `CREATE TABLE IF NOT EXISTS order_disputes (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      opened_by_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category TEXT NOT NULL CHECK (category IN ('DAMAGED', 'WRONG_ITEM', 'COUNTERFEIT', 'NOT_RECEIVED', 'OTHER')),
+      description TEXT NOT NULL,
+      evidence_image_url TEXT NOT NULL DEFAULT '',
+      jastiper_response TEXT NOT NULL DEFAULT '',
+      resolution TEXT NOT NULL DEFAULT 'open' CHECK (resolution IN ('open', 'refunded', 'released')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    )`,
+    `CREATE TABLE IF NOT EXISTS reviews (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+      trip_id INTEGER REFERENCES trips(id) ON DELETE SET NULL,
+      client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      jastiper_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT NOT NULL DEFAULT '',
+      tags TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`,
   ];
 
   for (const sql of statements) {

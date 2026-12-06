@@ -173,4 +173,57 @@ describe('orderStateMachine', () => {
     expect(refunded.nextEscrowStatus).toBe('REFUNDED');
     expect(refunded.quotaDelta).toBe('release');
   });
+
+  it('freezes escrow in DISPUTED when Client opens dispute on SHIPPED_LOCAL, and supports refund or release resolution', () => {
+    // Reject opening dispute before SHIPPED_LOCAL
+    expect(() =>
+      transitionOrder(
+        makeOrder({
+          status: 'PURCHASING',
+          escrowStatus: 'HELD',
+          paidAmountIdr: 1000000,
+          remainingAmountIdr: 0,
+        }),
+        { type: 'OPEN_DISPUTE', actorRole: 'client' },
+      ),
+    ).toThrow(/dikirim/i);
+
+    const disputed = transitionOrder(
+      makeOrder({
+        status: 'SHIPPED_LOCAL',
+        escrowStatus: 'HELD',
+        paidAmountIdr: 1000000,
+        remainingAmountIdr: 0,
+      }),
+      { type: 'OPEN_DISPUTE', actorRole: 'client' },
+    );
+    expect(disputed.nextStatus).toBe('DISPUTED');
+    expect(disputed.nextEscrowStatus).toBe('HELD');
+
+    const refunded = transitionOrder(
+      makeOrder({
+        status: 'DISPUTED',
+        escrowStatus: 'HELD',
+        paidAmountIdr: 1000000,
+        remainingAmountIdr: 0,
+      }),
+      { type: 'RESOLVE_DISPUTE_REFUND', actorRole: 'jastiper' },
+    );
+    expect(refunded.nextStatus).toBe('CANCELLED');
+    expect(refunded.nextEscrowStatus).toBe('REFUNDED');
+    expect(refunded.quotaDelta).toBe('release');
+
+    const released = transitionOrder(
+      makeOrder({
+        status: 'DISPUTED',
+        escrowStatus: 'HELD',
+        paidAmountIdr: 1000000,
+        remainingAmountIdr: 0,
+      }),
+      { type: 'RESOLVE_DISPUTE_RELEASE', actorRole: 'client' },
+    );
+    expect(released.nextStatus).toBe('COMPLETED');
+    expect(released.nextEscrowStatus).toBe('RELEASED');
+    expect(released.creditJastiperIdr).toBe(1000000);
+  });
 });

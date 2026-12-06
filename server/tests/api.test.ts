@@ -607,4 +607,241 @@ describe('JastipGo Full-Stack API Integration', () => {
     const missingTrip = await request(app).get(`/api/trips/${tempTripId}`);
     expect(missingTrip.status).toBe(404);
   });
+
+  it('handles store price-change/OOS proposals, restores catalog stock on cancel/OOS, freezes escrow on dispute, and updates live Jastiper rating via verified reviews', async () => {
+    const jastiper = await registerUser({
+      name: 'Budi Trust',
+      email: 'budi-trust@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+    const client = await registerUser({
+      name: 'Siti Trust',
+      email: 'siti-trust@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Jakarta Pusat',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 110,
+        feeType: 'flat',
+        feeValue: 50000,
+        baggageTotalKg: 20,
+        catalogItems: [
+          {
+            title: 'Matcha Uji Tin',
+            category: 'Snacks',
+            foreignPrice: 2000,
+            estWeightKg: 0.5,
+            stockQty: 5,
+          },
+        ],
+      });
+    const tripId = tripRes.body.trip.id;
+    const itemId = tripRes.body.trip.catalogItems[0].id;
+
+    // Order 1: paid catalog order cancelled -> MUST restore stockQty back to 5
+    const o1 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId: itemId,
+        itemTitle: 'Matcha Uji Tin',
+        quantity: 2,
+        estWeightKg: 0.5,
+        foreignPrice: 2000,
+        shippingAddress: 'Jakarta',
+      });
+    const o1Id = o1.body.order.id;
+    await request(app).post(`/api/orders/${o1Id}/confirm`).set('Authorization', `Bearer ${jastiper.body.token}`);
+    await request(app)
+      .post(`/api/orders/${o1Id}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'full' });
+
+    let tripCheck = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripCheck.body.trip.catalogItems[0].stockQty).toBe(3);
+
+    const cancelO1 = await request(app)
+      .post(`/api/orders/${o1Id}/cancel`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ reason: 'Barang habis di toko' });
+    expect(cancelO1.status).toBe(200);
+
+    tripCheck = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripCheck.body.trip.catalogItems[0].stockQty).toBe(5);
+
+    // Order 2: paid full, then PRICE_CHANGE proposal increases price -> creates remainingAmountIdr top-up
+    const o2 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId: itemId,
+        itemTitle: 'Matcha Uji Tin',
+        quantity: 1,
+        estWeightKg: 0.5,
+        foreignPrice: 2000,
+        shippingAddress: 'Jakarta',
+      });
+    const o2Id = o2.body.order.id;
+    const initialTotal = o2.body.order.totalIdr;
+    await request(app).post(`/api/orders/${o2Id}/confirm`).set('Authorization', `Bearer ${jastiper.body.token}`);
+    await request(app)
+      .post(`/api/orders/${o2Id}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'full' });
+
+    const propRes = await request(app)
+      .post(`/api/orders/${o2Id}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        proposalType: 'PRICE_CHANGE',
+        proposedForeignPrice: 3000,
+        reason: 'Harga naik di toko resmi Kyoto',
+      });
+    expect(propRes.status).toBe(201);
+    const propId = propRes.body.proposal.id;
+
+    const acceptProp = await request(app)
+      .post(`/api/orders/${o2Id}/proposals/${propId}/respond`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ decision: 'accept' });
+    expect(acceptProp.status).toBe(200);
+    expect(acceptProp.body.order.totalIdr).toBeGreaterThan(initialTotal);
+    expect(acceptProp.body.order.remainingAmountIdr).toBeGreaterThan(0);
+    expect(acceptProp.body.order.escrowStatus).toBe('DP_HELD');
+
+    // Settle top-up, upload receipt, ship locally
+    await request(app)
+      .post(`/api/orders/${o2Id}/settle`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS' });
+    await request(app)
+      .post(`/api/orders/${o2Id}/receipt`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ imageDataUrl: TINY_PNG_DATA_URL, actualForeignPrice: 3000 });
+    await request(app)
+      .post(`/api/orders/${o2Id}/ship`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ domesticCourier: 'JNE Regular', trackingNumber: 'JNE-TRUST-1' });
+
+    // Client opens DISPUTE with unboxing photo -> Jastiper responds -> Client resolves & releases
+    const openDispute = await request(app)
+      .post(`/api/orders/${o2Id}/dispute`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        category: 'DAMAGED',
+        description: 'Kaleng penyok sedikit, minta konfirmasi ganti bubble wrap',
+        evidenceImageUrl: TINY_PNG_DATA_URL,
+      });
+    expect(openDispute.status).toBe(201);
+    expect(openDispute.body.order.status).toBe('DISPUTED');
+    expect(openDispute.body.order.escrowStatus).toBe('HELD');
+
+    const jastiperReply = await request(app)
+      .post(`/api/orders/${o2Id}/dispute/respond`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ action: 'respond', message: 'Siap kirim ulang atau beri voucher' });
+    expect(jastiperReply.status).toBe(200);
+
+    const resolveRelease = await request(app)
+      .post(`/api/orders/${o2Id}/dispute/resolve`)
+      .set('Authorization', `Bearer ${client.body.token}`);
+    expect(resolveRelease.status).toBe(200);
+    expect(resolveRelease.body.order.status).toBe('COMPLETED');
+    expect(resolveRelease.body.order.escrowStatus).toBe('RELEASED');
+
+    // Verified review updates Jastiper rating and appears on trip detail
+    const reviewRes = await request(app)
+      .post(`/api/orders/${o2Id}/review`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        rating: 4,
+        tags: 'Komunikasi Cepat, Struk Jelas',
+        comment: 'Respon cepat saat ada kendala kaleng.',
+      });
+    expect(reviewRes.status).toBe(201);
+    expect(reviewRes.body.order.review.rating).toBe(4);
+
+    // Duplicate review blocked (409)
+    const dupReview = await request(app)
+      .post(`/api/orders/${o2Id}/review`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ rating: 5, comment: 'Duplicate' });
+    expect(dupReview.status).toBe(409);
+
+    const tripWithReviews = await request(app).get(`/api/trips/${tripId}`);
+    expect(tripWithReviews.body.trip.jastiperRating).toBe(4);
+    expect(tripWithReviews.body.trip.recentReviews).toHaveLength(1);
+    expect(tripWithReviews.body.trip.reviewCount).toBe(1);
+
+    // Order 3: DP 50% order with price-decrease proposal -> remaining becomes 0 and escrowStatus transitions DP_HELD -> HELD
+    const o3 = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId: itemId,
+        itemTitle: 'Matcha Uji Tin',
+        quantity: 2,
+        estWeightKg: 0.5,
+        foreignPrice: 2000,
+        shippingAddress: 'Jakarta',
+      });
+    const o3Id = o3.body.order.id;
+    await request(app).post(`/api/orders/${o3Id}/confirm`).set('Authorization', `Bearer ${jastiper.body.token}`);
+    await request(app)
+      .post(`/api/orders/${o3Id}/pay`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'dp_50' });
+
+    const dropProp = await request(app)
+      .post(`/api/orders/${o3Id}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        proposalType: 'PRICE_CHANGE',
+        proposedForeignPrice: 500,
+        reason: 'Promo diskon toko',
+      });
+    const dropPropId = dropProp.body.proposal.id;
+    const acceptDrop = await request(app)
+      .post(`/api/orders/${o3Id}/proposals/${dropPropId}/respond`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ decision: 'accept' });
+    expect(acceptDrop.status).toBe(200);
+    expect(acceptDrop.body.order.remainingAmountIdr).toBe(0);
+    expect(acceptDrop.body.order.escrowStatus).toBe('HELD');
+
+    // Stale proposal cannot be accepted once order moves out of PURCHASING
+    const staleProp = await request(app)
+      .post(`/api/orders/${o3Id}/proposals`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ proposalType: 'OUT_OF_STOCK', reason: 'Test stale' });
+    const stalePropId = staleProp.body.proposal.id;
+    await request(app)
+      .post(`/api/orders/${o3Id}/receipt`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ imageDataUrl: TINY_PNG_DATA_URL });
+    const acceptStale = await request(app)
+      .post(`/api/orders/${o3Id}/proposals/${stalePropId}/respond`)
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({ decision: 'accept' });
+    expect(acceptStale.status).toBe(400);
+  });
 });

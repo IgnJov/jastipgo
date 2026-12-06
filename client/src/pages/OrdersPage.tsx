@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Copy,
   CreditCard,
   ExternalLink,
   Package,
   Plane,
+  ShieldAlert,
   ShieldCheck,
+  Star,
   Truck,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -14,6 +17,8 @@ import type { Order, User } from '../types';
 import { formatForeign, formatIDR } from '../utils/format';
 import { OrderTimeline } from '../components/OrderTimeline';
 import { EscrowCheckoutModal } from '../components/EscrowCheckoutModal';
+import { DisputeModal } from '../components/DisputeModal';
+import { ReviewModal } from '../components/ReviewModal';
 
 interface OrdersPageProps {
   user: User | null;
@@ -34,6 +39,8 @@ export function OrdersPage({
     order: Order;
     kind: 'initial' | 'settle';
   } | null>(null);
+  const [disputeTarget, setDisputeTarget] = useState<Order | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<Order | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
   if (!user) {
@@ -69,6 +76,40 @@ export function OrdersPage({
     try {
       await api.cancelOrder(orderId, 'Dibatalkan oleh Penitip');
       onNotify('Pesanan dibatalkan.');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleRespondProposal = async (
+    orderId: number,
+    proposalId: number,
+    decision: 'accept' | 'decline',
+  ) => {
+    setBusyId(orderId);
+    try {
+      await api.respondProposal(orderId, proposalId, decision);
+      onNotify(
+        decision === 'accept'
+          ? 'Usulan toko disetujui! Ringkasan pesanan diperbarui.'
+          : 'Usulan toko ditolak.',
+      );
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleResolveDispute = async (orderId: number) => {
+    setBusyId(orderId);
+    try {
+      await api.resolveDispute(orderId);
+      onNotify('Sengketa diselesaikan! Dana Rekber dicairkan ke Jastiper.');
       onRefresh();
     } catch (err) {
       onNotify((err as Error).message);
@@ -236,6 +277,82 @@ export function OrdersPage({
                   </div>
                 )}
 
+                {(() => {
+                  const pendingProposal = order.proposals?.find((p) => p.status === 'pending');
+                  if (!pendingProposal) return null;
+                  return (
+                    <div className="customs-box warn" style={{ marginTop: 0 }}>
+                      <div className="customs-box-title">
+                        <AlertTriangle size={16} />
+                        {pendingProposal.proposalType === 'OUT_OF_STOCK'
+                          ? 'Update Toko: Barang Habis (Usul Refund Penuh)'
+                          : pendingProposal.proposalType === 'SUBSTITUTE_ITEM'
+                            ? `Update Toko: Usul Barang Pengganti (${pendingProposal.proposedTitle})`
+                            : `Update Toko: Harga Berubah (${formatForeign(
+                                pendingProposal.proposedForeignPrice ?? order.foreignPrice,
+                                order.currencyCode,
+                              )})`}
+                      </div>
+                      {pendingProposal.reason && (
+                        <p style={{ fontSize: '0.84rem', margin: '4px 0 8px' }}>{pendingProposal.reason}</p>
+                      )}
+                      {pendingProposal.photoUrl && (
+                        <img
+                          src={pendingProposal.photoUrl}
+                          alt="Bukti kondisi toko"
+                          style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8, marginBottom: 8 }}
+                        />
+                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-teal btn-sm"
+                          disabled={busyId === order.id}
+                          onClick={() => handleRespondProposal(order.id, pendingProposal.id, 'accept')}
+                        >
+                          Setujui Perubahan
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          disabled={busyId === order.id}
+                          onClick={() => handleRespondProposal(order.id, pendingProposal.id, 'decline')}
+                        >
+                          Tolak
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {order.dispute && order.status === 'DISPUTED' && (
+                  <div className="summary-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <strong style={{ fontSize: '0.88rem', color: 'var(--status-crimson)' }}>
+                      Detail Komplain ({order.dispute.category})
+                    </strong>
+                    <span style={{ fontSize: '0.84rem' }}>{order.dispute.description}</span>
+                    {order.dispute.jastiperResponse && (
+                      <span style={{ fontSize: '0.84rem', color: 'var(--brand-teal-deep)' }}>
+                        <strong>Tanggapan Jastiper:</strong> {order.dispute.jastiperResponse}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {order.review && (
+                  <div className="summary-box" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span className="badge badge-teal">
+                      <Star size={13} fill="currentColor" /> {order.review.rating}/5
+                    </span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>{order.review.tags}</span>
+                    {order.review.comment && (
+                      <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+                        &ldquo;{order.review.comment}&rdquo;
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="order-actions-row">
                   <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
                     {order.events[order.events.length - 1]?.note || ''}
@@ -265,14 +382,48 @@ export function OrdersPage({
                     )}
 
                     {order.status === 'SHIPPED_LOCAL' && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-teal"
+                          disabled={busyId === order.id}
+                          onClick={() => handleComplete(order.id)}
+                        >
+                          <CheckCircle2 size={17} />
+                          Konfirmasi Barang Diterima
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm"
+                          disabled={busyId === order.id}
+                          onClick={() => setDisputeTarget(order)}
+                        >
+                          <ShieldAlert size={15} />
+                          Ajukan Komplain
+                        </button>
+                      </>
+                    )}
+
+                    {order.status === 'DISPUTED' && (
                       <button
                         type="button"
-                        className="btn btn-teal"
+                        className="btn btn-teal btn-sm"
                         disabled={busyId === order.id}
-                        onClick={() => handleComplete(order.id)}
+                        onClick={() => handleResolveDispute(order.id)}
                       >
-                        <CheckCircle2 size={17} />
-                        Konfirmasi Barang Diterima
+                        <CheckCircle2 size={15} />
+                        Masalah Selesai &amp; Cairkan Dana
+                      </button>
+                    )}
+
+                    {order.status === 'COMPLETED' && !order.review && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => setReviewTarget(order)}
+                      >
+                        <Star size={15} />
+                        Beri Ulasan
                       </button>
                     )}
 
@@ -307,6 +458,30 @@ export function OrdersPage({
                 ? 'Pelunasan 50% berhasil! Jastiper kini dapat mengirim via kurir lokal.'
                 : 'Pembayaran berhasil masuk ke Rekber JastipGo!',
             );
+            onRefresh();
+          }}
+        />
+      )}
+
+      {disputeTarget && (
+        <DisputeModal
+          order={disputeTarget}
+          onClose={() => setDisputeTarget(null)}
+          onOpened={() => {
+            setDisputeTarget(null);
+            onNotify('Komplain dibuka! Pencairan dana Rekber dibekukan sementara.');
+            onRefresh();
+          }}
+        />
+      )}
+
+      {reviewTarget && (
+        <ReviewModal
+          order={reviewTarget}
+          onClose={() => setReviewTarget(null)}
+          onSubmitted={() => {
+            setReviewTarget(null);
+            onNotify('Terima kasih! Ulasan terverifikasi Anda telah dipublikasikan.');
             onRefresh();
           }}
         />

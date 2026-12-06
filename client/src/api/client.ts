@@ -181,4 +181,61 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     }),
+
+  createProposal: (
+    orderId: number,
+    payload: {
+      proposalType: 'PRICE_CHANGE' | 'SUBSTITUTE_ITEM' | 'OUT_OF_STOCK';
+      proposedTitle?: string;
+      proposedForeignPrice?: number | null;
+      reason?: string;
+      photoUrl?: string;
+    },
+  ) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/proposals`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  respondProposal: (orderId: number, proposalId: number, decision: 'accept' | 'decline') =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/proposals/${proposalId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    }),
+
+  openDispute: (
+    orderId: number,
+    payload: {
+      category: 'DAMAGED' | 'WRONG_ITEM' | 'COUNTERFEIT' | 'NOT_RECEIVED' | 'OTHER';
+      description: string;
+      evidenceImageUrl?: string;
+    },
+  ) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/dispute`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  respondDispute: (
+    orderId: number,
+    payload: { action: 'respond' | 'refund'; message?: string },
+  ) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/dispute/respond`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  resolveDispute: (orderId: number) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/dispute/resolve`, {
+      method: 'POST',
+    }),
+
+  submitReview: (
+    orderId: number,
+    payload: { rating: number; comment?: string; tags?: string },
+  ) =>
+    apiFetch<{ order: Order }>(`/api/orders/${orderId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

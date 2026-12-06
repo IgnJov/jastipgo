@@ -20,6 +20,7 @@ import { OrderTimeline } from '../components/OrderTimeline';
 import { ReceiptUploadModal } from '../components/ReceiptUploadModal';
 import { EditTripModal } from '../components/EditTripModal';
 import { CatalogManagerModal } from '../components/CatalogManagerModal';
+import { OrderProposalModal } from '../components/OrderProposalModal';
 
 interface JastiperStudioPageProps {
   user: User | null;
@@ -53,6 +54,7 @@ export function JastiperStudioPage({
   const [showCreateTrip, setShowCreateTrip] = useState(false);
   const [editTripTarget, setEditTripTarget] = useState<Trip | null>(null);
   const [catalogTripTarget, setCatalogTripTarget] = useState<Trip | null>(null);
+  const [proposalTarget, setProposalTarget] = useState<Order | null>(null);
   const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Order | null>(null);
   const [shipTarget, setShipTarget] = useState<Order | null>(null);
@@ -212,6 +214,22 @@ export function JastiperStudioPage({
       await api.deleteTrip(tripId);
       setConfirmDeleteTripId(null);
       onNotify('Listing jastip berhasil dihapus.');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDisputeRefund = async (orderId: number) => {
+    setBusyId(orderId);
+    try {
+      await api.respondDispute(orderId, {
+        action: 'refund',
+        message: 'Jastiper menyetujui refund penuh via Rekber.',
+      });
+      onNotify('Refund penuh disetujui. Dana Rekber dikembalikan ke Penitip.');
       onRefresh();
     } catch (err) {
       onNotify((err as Error).message);
@@ -534,13 +552,34 @@ export function JastiperStudioPage({
                     )}
 
                     {order.status === 'PURCHASING' && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => setProposalTarget(order)}
+                        >
+                          <AlertCircle size={15} />
+                          Info Toko / Harga
+                        </button>
+                        <button
+                          type="button"
+                          className={isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'}
+                          onClick={() => setReceiptTarget(order)}
+                        >
+                          <Receipt size={16} />
+                          {isReadyIndo ? 'Upload Foto Packing (Opsional)' : 'Upload Struk & Handcarry'}
+                        </button>
+                      </>
+                    )}
+
+                    {order.status === 'DISPUTED' && (
                       <button
                         type="button"
-                        className={isReadyIndo ? 'btn btn-outline' : 'btn btn-teal'}
-                        onClick={() => setReceiptTarget(order)}
+                        className="btn btn-danger-outline btn-sm"
+                        disabled={busyId === order.id}
+                        onClick={() => handleDisputeRefund(order.id)}
                       >
-                        <Receipt size={16} />
-                        {isReadyIndo ? 'Upload Foto Packing (Opsional)' : 'Upload Struk & Handcarry'}
+                        Setujui Refund Penuh
                       </button>
                     )}
 
@@ -877,6 +916,19 @@ export function JastiperStudioPage({
             onRefresh();
           }}
           onNotify={onNotify}
+        />
+      )}
+
+      {/* Modal: Update Kondisi Toko (Harga / Pengganti / Habis) */}
+      {proposalTarget && (
+        <OrderProposalModal
+          order={proposalTarget}
+          onClose={() => setProposalTarget(null)}
+          onSubmitted={() => {
+            setProposalTarget(null);
+            onNotify('Update kondisi toko terkirim! Menunggu persetujuan Penitip.');
+            onRefresh();
+          }}
         />
       )}
 

@@ -19,10 +19,22 @@ function mapCatalogRow(row: Record<string, unknown>) {
 }
 
 export async function serializeTrip(db: Db, row: Record<string, unknown>) {
-  const catalogRes = await db.query(
-    'SELECT * FROM trip_catalog_items WHERE trip_id = $1 ORDER BY id ASC',
-    [Number(row.id)],
-  );
+  const [catalogRes, reviewsRes, reviewCountRes] = await Promise.all([
+    db.query('SELECT * FROM trip_catalog_items WHERE trip_id = $1 ORDER BY id ASC', [Number(row.id)]),
+    db.query(
+      `SELECT r.*, u.name AS client_name
+       FROM reviews r
+       JOIN users u ON u.id = r.client_id
+       WHERE r.jastiper_id = $1
+       ORDER BY r.id DESC
+       LIMIT 5`,
+      [Number(row.jastiper_id)],
+    ),
+    db.query<{ cnt: number | string }>(
+      'SELECT COUNT(*) AS cnt FROM reviews WHERE jastiper_id = $1',
+      [Number(row.jastiper_id)],
+    ),
+  ]);
 
   const totalKg = Number(row.baggage_total_kg);
   const usedKg = Number(row.baggage_used_kg);
@@ -58,6 +70,16 @@ export async function serializeTrip(db: Db, row: Record<string, unknown>) {
     status: String(row.status),
     createdAt: String(row.created_at),
     catalogItems: catalogRes.rows.map(mapCatalogRow),
+    reviewCount: Number(reviewCountRes.rows[0]?.cnt ?? 0),
+    recentReviews: reviewsRes.rows.map((r) => ({
+      id: Number(r.id),
+      orderId: Number(r.order_id),
+      clientName: String(r.client_name || 'Penitip'),
+      rating: Number(r.rating),
+      comment: String(r.comment || ''),
+      tags: String(r.tags || ''),
+      createdAt: String(r.created_at),
+    })),
   };
 }
 

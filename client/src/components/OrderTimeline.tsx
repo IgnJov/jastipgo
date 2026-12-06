@@ -41,6 +41,17 @@ export function OrderTimeline({
   escrowStatus,
   remainingAmountIdr,
 }: OrderTimelineProps) {
+  if (status === 'DISPUTED') {
+    return (
+      <div className="customs-box warn" style={{ marginTop: 0 }}>
+        <div className="customs-box-title">
+          <AlertCircle size={17} />
+          Komplain Dibuka · Dana Rekber Dibekukan Sementara
+        </div>
+      </div>
+    );
+  }
+
   if (status === 'CANCELLED') {
     return (
       <div className="customs-box warn" style={{ marginTop: 0 }}>

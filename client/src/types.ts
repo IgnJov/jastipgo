@@ -10,6 +10,7 @@ export type OrderStatus =
   | 'PURCHASING'
   | 'IN_TRANSIT'
   | 'SHIPPED_LOCAL'
+  | 'DISPUTED'
   | 'COMPLETED'
   | 'CANCELLED';
 export type EscrowStatus = 'UNPAID' | 'DP_HELD' | 'HELD' | 'RELEASED' | 'REFUNDED';
@@ -70,6 +71,60 @@ export interface Trip {
   coverImage: string;
   status: TripStatus;
   catalogItems: CatalogItem[];
+  reviewCount?: number;
+  recentReviews?: TripReview[];
+}
+
+export interface TripReview {
+  id: number;
+  orderId: number;
+  clientName: string;
+  rating: number;
+  comment: string;
+  tags: string;
+  createdAt: string;
+}
+
+export type ProposalType = 'PRICE_CHANGE' | 'SUBSTITUTE_ITEM' | 'OUT_OF_STOCK';
+
+export interface OrderProposal {
+  id: number;
+  orderId: number;
+  proposalType: ProposalType;
+  proposedTitle: string;
+  proposedForeignPrice: number | null;
+  reason: string;
+  photoUrl: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export type DisputeCategory = 'DAMAGED' | 'WRONG_ITEM' | 'COUNTERFEIT' | 'NOT_RECEIVED' | 'OTHER';
+
+export interface OrderDispute {
+  id: number;
+  orderId: number;
+  openedById: number;
+  category: DisputeCategory;
+  description: string;
+  evidenceImageUrl: string;
+  jastiperResponse: string;
+  resolution: 'open' | 'refunded' | 'released';
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface OrderReview {
+  id: number;
+  orderId: number;
+  tripId: number | null;
+  clientId: number;
+  jastiperId: number;
+  rating: number;
+  comment: string;
+  tags: string;
+  createdAt: string;
 }
 
 export interface RequestOffer {
@@ -159,4 +214,7 @@ export interface Order {
   createdAt: string;
   updatedAt: string;
   events: OrderEvent[];
+  proposals?: OrderProposal[];
+  dispute?: OrderDispute | null;
+  review?: OrderReview | null;
 }

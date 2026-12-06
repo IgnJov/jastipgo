@@ -6,6 +6,7 @@ export type OrderStatus =
   | 'PURCHASING'
   | 'IN_TRANSIT'
   | 'SHIPPED_LOCAL'
+  | 'DISPUTED'
   | 'COMPLETED'
   | 'CANCELLED';
 
@@ -31,6 +32,9 @@ export type OrderAction =
   | { type: 'UPLOAD_RECEIPT'; actorRole: ActorRole }
   | { type: 'SHIP_LOCAL'; actorRole: ActorRole }
   | { type: 'COMPLETE'; actorRole: ActorRole }
+  | { type: 'OPEN_DISPUTE'; actorRole: ActorRole }
+  | { type: 'RESOLVE_DISPUTE_REFUND'; actorRole: ActorRole }
+  | { type: 'RESOLVE_DISPUTE_RELEASE'; actorRole: ActorRole }
   | { type: 'CANCEL'; actorRole: ActorRole };
 
 export interface TransitionResult {
@@ -189,13 +193,64 @@ export function transitionOrder(order: OrderSnapshot, action: OrderAction): Tran
       };
     }
 
+    case 'OPEN_DISPUTE': {
+      if (action.actorRole !== 'client') {
+        throw new Error('Hanya Penitip (Client) yang dapat membuka komplain / sengketa.');
+      }
+      if (order.status !== 'SHIPPED_LOCAL') {
+        throw new Error('Komplain hanya dapat dibuka setelah pesanan dikirim via kurir lokal.');
+      }
+      if (order.escrowStatus !== 'HELD') {
+        throw new Error('Status dana Rekber tidak valid untuk membuka sengketa.');
+      }
+      return {
+        ...base,
+        nextStatus: 'DISPUTED',
+        nextEscrowStatus: 'HELD',
+      };
+    }
+
+    case 'RESOLVE_DISPUTE_REFUND': {
+      if (action.actorRole !== 'jastiper') {
+        throw new Error('Hanya Jastiper yang dapat menyetujui refund penuh dari sengketa ini.');
+      }
+      if (order.status !== 'DISPUTED') {
+        throw new Error('Pesanan tidak sedang dalam status sengketa.');
+      }
+      return {
+        ...base,
+        nextStatus: 'CANCELLED',
+        nextEscrowStatus: 'REFUNDED',
+        quotaDelta: 'release',
+      };
+    }
+
+    case 'RESOLVE_DISPUTE_RELEASE': {
+      if (action.actorRole !== 'client') {
+        throw new Error('Hanya Penitip yang dapat menyelesaikan sengketa dan mencairkan dana.');
+      }
+      if (order.status !== 'DISPUTED') {
+        throw new Error('Pesanan tidak sedang dalam status sengketa.');
+      }
+      if (order.escrowStatus !== 'HELD') {
+        throw new Error('Status dana Rekber tidak valid untuk pencairan.');
+      }
+      return {
+        ...base,
+        nextStatus: 'COMPLETED',
+        nextEscrowStatus: 'RELEASED',
+        creditJastiperIdr: order.paidAmountIdr,
+      };
+    }
+
     case 'CANCEL': {
       if (
         order.status === 'SHIPPED_LOCAL' ||
+        order.status === 'DISPUTED' ||
         order.status === 'COMPLETED' ||
         order.status === 'CANCELLED'
       ) {
-        throw new Error('Pesanan yang sudah dikirim atau selesai tidak dapat dibatalkan.');
+        throw new Error('Pesanan yang sudah dikirim, disengketakan, atau selesai tidak dapat dibatalkan.');
       }
       if (order.status === 'IN_TRANSIT' && action.actorRole === 'client') {
         throw new Error('Pesanan yang sudah dibeli dan dibawa pulang tidak dapat dibatalkan sepihak.');

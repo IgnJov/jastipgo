@@ -144,6 +144,21 @@ export function TripDetailModal({
 
         <p style={{ fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>{trip.notes}</p>
 
+        {trip.recentReviews && trip.recentReviews.length > 0 && (
+          <div className="summary-box" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <strong style={{ fontSize: '0.84rem', color: 'var(--ink-primary)' }}>
+              Ulasan Terverifikasi ({trip.jastiperRating.toFixed(1)}★ · {trip.reviewCount ?? trip.recentReviews.length} ulasan)
+            </strong>
+            {trip.recentReviews.slice(0, 2).map((rev) => (
+              <div key={rev.id} style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                <strong>{rev.clientName}</strong> ({rev.rating}★)
+                {rev.tags ? ` · ${rev.tags}` : ''}
+                {rev.comment ? ` — "${rev.comment}"` : ''}
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Etalase Quick Picker */}
         {trip.catalogItems.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
