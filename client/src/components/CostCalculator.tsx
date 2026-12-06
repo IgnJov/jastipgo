@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calculator,
@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { CurrencyCode, FeeType, FulfillmentMode } from '../types';
+import { useLookups } from '../hooks/useLookups';
 import { CURRENCY_META, formatForeign, formatIDR } from '../utils/format';
 import { computeLocalEstimate } from '../utils/pricing';
 
@@ -18,6 +19,7 @@ interface CostCalculatorProps {
 const FOREIGN_CURRENCIES: CurrencyCode[] = ['JPY', 'KRW', 'SGD', 'THB', 'EUR', 'USD', 'GBP'];
 
 export function CostCalculator({ compact = false }: CostCalculatorProps) {
+  const { rates: liveRates, ratesSource } = useLookups();
   const [mode, setMode] = useState<FulfillmentMode>('po_handcarry');
   const [currency, setCurrency] = useState<CurrencyCode>('JPY');
   const [foreignPrice, setForeignPrice] = useState<number>(15000);
@@ -28,9 +30,22 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
   const [feeValue, setFeeValue] = useState<number>(65000);
   const [domesticShippingIdr, setDomesticShippingIdr] = useState<number>(25000);
   const [hasNpwp, setHasNpwp] = useState<boolean>(true);
+  const [rateEditedManually, setRateEditedManually] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (
+      !rateEditedManually &&
+      mode === 'po_handcarry' &&
+      ratesSource === 'live' &&
+      liveRates[currency]
+    ) {
+      setExchangeRateIdr(liveRates[currency]);
+    }
+  }, [rateEditedManually, ratesSource, liveRates, currency, mode]);
 
   const handleModeChange = (nextMode: FulfillmentMode) => {
     setMode(nextMode);
+    setRateEditedManually(false);
     if (nextMode === 'ready_indo') {
       setCurrency('IDR');
       setForeignPrice(185000);
@@ -41,7 +56,7 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
     } else {
       setCurrency('JPY');
       setForeignPrice(15000);
-      setExchangeRateIdr(CURRENCY_META.JPY.defaultRate);
+      setExchangeRateIdr(liveRates.JPY ?? CURRENCY_META.JPY.defaultRate);
       setFeeType('flat');
       setFeeValue(65000);
       setDomesticShippingIdr(25000);
@@ -50,7 +65,8 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
 
   const handleCurrencyChange = (nextCurrency: CurrencyCode) => {
     setCurrency(nextCurrency);
-    setExchangeRateIdr(CURRENCY_META[nextCurrency].defaultRate);
+    setRateEditedManually(false);
+    setExchangeRateIdr(liveRates[nextCurrency] ?? CURRENCY_META[nextCurrency].defaultRate);
   };
 
   const estimate = computeLocalEstimate({
@@ -127,13 +143,23 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
 
         {mode === 'po_handcarry' && !compact && (
           <div className="field">
-            <label htmlFor="calc-rate">Kurs Jastiper (Rp per 1 {currency})</label>
+            <label htmlFor="calc-rate">
+              Kurs Jastiper (Rp per 1 {currency}){' '}
+              {ratesSource === 'live' && (
+                <span className="badge badge-teal" style={{ marginLeft: 4 }}>
+                  Kurs Live
+                </span>
+              )}
+            </label>
             <input
               id="calc-rate"
               type="number"
               min={1}
               value={exchangeRateIdr}
-              onChange={(e) => setExchangeRateIdr(Number(e.target.value))}
+              onChange={(e) => {
+                setRateEditedManually(true);
+                setExchangeRateIdr(Number(e.target.value));
+              }}
             />
           </div>
         )}

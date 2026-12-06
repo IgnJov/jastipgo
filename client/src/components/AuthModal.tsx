@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Briefcase, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { api, setStoredToken } from '../api/client';
+import { useLookups } from '../hooks/useLookups';
+import { SearchableSelect } from './SearchableSelect';
 import type { User } from '../types';
 
 interface AuthModalProps {
@@ -10,6 +12,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
+  const { cities } = useLookups();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -157,12 +160,13 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
                 </div>
                 <div className="field">
                   <label htmlFor="auth-city">Kota Domisili</label>
-                  <input
+                  <SearchableSelect
                     id="auth-city"
                     required
-                    placeholder="Jakarta Selatan"
+                    placeholder="Pilih atau ketik kota..."
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    options={cities.map((c) => ({ value: c.name, label: c.name }))}
+                    onChange={(val) => setCity(val)}
                   />
                 </div>
               </div>

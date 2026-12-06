@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { api } from '../api/client';
+import { useLookups } from '../hooks/useLookups';
 import type { CatalogItem, Trip } from '../types';
 import { formatForeign } from '../utils/format';
 
@@ -24,12 +25,13 @@ export function CatalogManagerModal({
   onUpdated,
   onNotify,
 }: CatalogManagerModalProps) {
+  const { categories: canonicalCategories } = useLookups();
   const [trip, setTrip] = useState<Trip>(initialTrip);
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
 
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState(isReadyIndo ? 'Ready Indo' : 'Pilihan Jastiper');
+  const [category, setCategory] = useState(canonicalCategories[0] ?? 'Skincare & Beauty');
   const [foreignPrice, setForeignPrice] = useState<number>(isReadyIndo ? 150000 : 2500);
   const [estWeightKg, setEstWeightKg] = useState<number>(0.5);
   const [stockQty, setStockQty] = useState<number>(5);
@@ -44,7 +46,7 @@ export function CatalogManagerModal({
   const resetForm = () => {
     setEditingItemId(null);
     setTitle('');
-    setCategory(isReadyIndo ? 'Ready Indo' : 'Pilihan Jastiper');
+    setCategory(canonicalCategories[0] ?? 'Skincare & Beauty');
     setForeignPrice(isReadyIndo ? 150000 : 2500);
     setEstWeightKg(0.5);
     setStockQty(5);
@@ -247,12 +249,20 @@ export function CatalogManagerModal({
 
             <div className="field">
               <label htmlFor="cat-category">Kategori</label>
-              <input
+              <select
                 id="cat-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                placeholder="Skincare / Snack / Fashion"
-              />
+              >
+                {category && !canonicalCategories.includes(category) && (
+                  <option value={category}>{category}</option>
+                )}
+                {canonicalCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="field">

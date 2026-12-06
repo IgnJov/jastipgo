@@ -16,8 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { CurrencyCode, FeeType, FulfillmentMode, Order, Trip, TripStatus, User } from '../types';
+import type { AirportHub, CurrencyCode, FeeType, FulfillmentMode, Order, Trip, TripStatus, User } from '../types';
 import { CURRENCY_META, formatDateID, formatFeeLabel, formatIDR, getInitials } from '../utils/format';
+import { useLookups } from '../hooks/useLookups';
+import { SearchableSelect } from '../components/SearchableSelect';
+import { MultiChipSelect } from '../components/MultiChipSelect';
 import {
   classifyOrderFilter,
   groupOrdersByJastipAndPenitip,
@@ -78,9 +81,18 @@ export function JastiperStudioPage({
   const [expandedPenitipOverrides, setExpandedPenitipOverrides] = useState<Record<string, boolean>>({});
 
   // Create Trip / Ready Indo Listing form state
+  const {
+    categories: canonicalCategories,
+    couriers: canonicalCouriers,
+    airports,
+    cities,
+    rates: liveRates,
+    ratesSource,
+  } = useLookups();
   const [tripTitle, setTripTitle] = useState('');
   const [mode, setMode] = useState<FulfillmentMode>('po_handcarry');
   const [originCity, setOriginCity] = useState('Jakarta Selatan');
+  const [airportHubQuery, setAirportHubQuery] = useState('NRT');
   const [destinationCountry, setDestinationCountry] = useState('Jepang');
   const [destinationCity, setDestinationCity] = useState('Tokyo');
   const [airportCode, setAirportCode] = useState('NRT');
@@ -93,7 +105,10 @@ export function JastiperStudioPage({
   const [feeValue, setFeeValue] = useState(65000);
   const [baggageTotalKg, setBaggageTotalKg] = useState(20);
   const [supportedCouriers, setSupportedCouriers] = useState(
-    'GoSend Instant, GrabExpress, Paxel Same-Day, JNE Regular, Antar Manual',
+    'GoSend Instant, GrabExpress Instant, Paxel Same-Day, JNE Regular, Antar Manual / COD',
+  );
+  const [acceptedCategories, setAcceptedCategories] = useState(
+    'Skincare & Beauty, Snack & Makanan',
   );
   const [notes, setNotes] = useState('');
   const [firstItemTitle, setFirstItemTitle] = useState('');
@@ -207,7 +222,7 @@ export function JastiperStudioPage({
         feeValue,
         baggageTotalKg,
         supportedCouriers,
-        acceptedCategories: mode === 'ready_indo' ? 'Ready Stock & Lokal' : 'Snacks, Fashion, Skincare',
+        acceptedCategories: acceptedCategories || 'Skincare & Beauty, Snack & Makanan',
         notes,
         coverImage: mode === 'ready_indo' ? '/images/bandung-bolen.jpg' : '/images/tokyo-matcha.jpg',
         catalogItems: firstItemTitle.trim()
@@ -1070,58 +1085,60 @@ export function JastiperStudioPage({
                   <label htmlFor="trip-origin">
                     {mode === 'ready_indo' ? 'Kota Pengiriman Lokal' : 'Kota Kepulangan (Indonesia)'}
                   </label>
-                  <input
+                  <SearchableSelect
                     id="trip-origin"
                     required
                     value={originCity}
-                    onChange={(e) => setOriginCity(e.target.value)}
-                    placeholder="Jakarta Selatan / Bandung"
+                    placeholder="Pilih atau ketik kota..."
+                    options={cities.map((c) => ({ value: c.name, label: c.name }))}
+                    onChange={(val) => setOriginCity(val)}
                   />
                 </div>
 
-                {mode === 'po_handcarry' ? (
+                {mode === 'po_handcarry' && (
                   <>
-                    <div className="field">
-                      <label htmlFor="trip-country">Negara Tujuan</label>
-                      <select
-                        id="trip-country"
-                        value={destinationCountry}
-                        onChange={(e) => {
-                          const c = e.target.value;
-                          setDestinationCountry(c);
-                          if (c === 'Jepang') {
-                            setCurrencyCode('JPY');
-                            setExchangeRateIdr(CURRENCY_META.JPY.defaultRate);
-                            setAirportCode('NRT');
-                            setDestinationCity('Tokyo');
-                          } else if (c === 'Korea Selatan') {
-                            setCurrencyCode('KRW');
-                            setExchangeRateIdr(CURRENCY_META.KRW.defaultRate);
-                            setAirportCode('ICN');
-                            setDestinationCity('Seoul');
-                          } else if (c === 'Singapura') {
-                            setCurrencyCode('SGD');
-                            setExchangeRateIdr(CURRENCY_META.SGD.defaultRate);
-                            setAirportCode('SIN');
-                            setDestinationCity('Singapura');
-                          } else if (c === 'Thailand') {
-                            setCurrencyCode('THB');
-                            setExchangeRateIdr(CURRENCY_META.THB.defaultRate);
-                            setAirportCode('BKK');
-                            setDestinationCity('Bangkok');
+                    <div className="field field-full">
+                      <label htmlFor="trip-hub">Pilih Bandara / Kota Tujuan (Auto-Fill Rute &amp; Kurs)</label>
+                      <SearchableSelect<AirportHub>
+                        id="trip-hub"
+                        value={airportHubQuery}
+                        placeholder="Ketik Tokyo, Seoul, NRT, ICN, SIN..."
+                        options={airports
+                          .filter((a) => a.country !== 'Indonesia')
+                          .map((a) => ({
+                            value: a.iata,
+                            label: `${a.city} (${a.iata}) — ${a.airportName}`,
+                            sublabel: `${a.country} · ${a.currencyCode}`,
+                            data: a,
+                          }))}
+                        onChange={(val, opt) => {
+                          setAirportHubQuery(val);
+                          if (opt?.data) {
+                            const hub = opt.data;
+                            setDestinationCountry(hub.country);
+                            setDestinationCity(hub.city);
+                            setAirportCode(hub.iata);
+                            setCurrencyCode(hub.currencyCode);
+                            setExchangeRateIdr(
+                              liveRates[hub.currencyCode] ??
+                                CURRENCY_META[hub.currencyCode].defaultRate,
+                            );
                           }
                         }}
-                      >
-                        <option value="Jepang">Jepang</option>
-                        <option value="Korea Selatan">Korea Selatan</option>
-                        <option value="Singapura">Singapura</option>
-                        <option value="Thailand">Thailand</option>
-                        <option value="Prancis">Prancis</option>
-                        <option value="Amerika Serikat">Amerika Serikat</option>
-                      </select>
+                      />
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="trip-country">Negara Tujuan</label>
+                      <input
+                        id="trip-country"
+                        required
+                        value={destinationCountry}
+                        onChange={(e) => setDestinationCountry(e.target.value)}
+                      />
                     </div>
                     <div className="field">
-                      <label htmlFor="trip-city">Kota Belanja</label>
+                      <label htmlFor="trip-city">Kota Negara Tujuan</label>
                       <input
                         id="trip-city"
                         required
@@ -1139,7 +1156,14 @@ export function JastiperStudioPage({
                       />
                     </div>
                     <div className="field">
-                      <label htmlFor="trip-rate">Kurs Jastiper (Rp / 1 {currencyCode})</label>
+                      <label htmlFor="trip-rate">
+                        Kurs Jastiper (Rp / 1 {currencyCode}){' '}
+                        {ratesSource === 'live' && (
+                          <span className="badge badge-teal" style={{ marginLeft: 4 }}>
+                            Kurs Live
+                          </span>
+                        )}
+                      </label>
                       <input
                         id="trip-rate"
                         type="number"
@@ -1170,16 +1194,6 @@ export function JastiperStudioPage({
                       />
                     </div>
                   </>
-                ) : (
-                  <div className="field">
-                    <label htmlFor="trip-couriers">Kurir Lokal yang Didukung</label>
-                    <input
-                      id="trip-couriers"
-                      required
-                      value={supportedCouriers}
-                      onChange={(e) => setSupportedCouriers(e.target.value)}
-                    />
-                  </div>
                 )}
 
                 <div className="field">
@@ -1229,6 +1243,30 @@ export function JastiperStudioPage({
                     required
                     value={estShipDate}
                     onChange={(e) => setEstShipDate(e.target.value)}
+                  />
+                </div>
+
+                <div className="field field-full">
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                    Kategori Barang Diterima
+                  </span>
+                  <MultiChipSelect
+                    options={canonicalCategories}
+                    value={acceptedCategories}
+                    onChange={setAcceptedCategories}
+                    ariaLabel="Kategori Barang Diterima"
+                  />
+                </div>
+
+                <div className="field field-full">
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                    Kurir Lokal yang Didukung
+                  </span>
+                  <MultiChipSelect
+                    options={canonicalCouriers}
+                    value={supportedCouriers}
+                    onChange={setSupportedCouriers}
+                    ariaLabel="Kurir Lokal Didukung"
                   />
                 </div>
 
@@ -1398,7 +1436,7 @@ export function JastiperStudioPage({
                   value={courier}
                   onChange={(e) => setCourier(e.target.value)}
                 >
-                  {LOCAL_COURIERS.map((c) => (
+                  {canonicalCouriers.map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>

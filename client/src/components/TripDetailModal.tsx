@@ -10,6 +10,7 @@ import {
 import { api } from '../api/client';
 import type { CatalogItem, Trip, User } from '../types';
 import { formatDateID, formatFeeLabel, formatForeign, formatIDR } from '../utils/format';
+import { AddressRegionPicker } from './AddressRegionPicker';
 import { computeLocalEstimate } from '../utils/pricing';
 
 interface TripDetailModalProps {
@@ -292,12 +293,14 @@ export function TripDetailModal({
             </div>
 
             <div className="field field-full">
-              <label htmlFor="order-address">Alamat Pengiriman di Indonesia</label>
-              <input
-                id="order-address"
-                required
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                Alamat Pengiriman di Indonesia
+              </span>
+              <AddressRegionPicker
+                idPrefix="order-addr"
                 value={shippingAddress}
-                onChange={(e) => setShippingAddress(e.target.value)}
+                onChange={setShippingAddress}
+                required
               />
             </div>
           </div>

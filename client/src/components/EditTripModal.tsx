@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Package, Plane, Save, X } from 'lucide-react';
 import { api } from '../api/client';
+import { useLookups } from '../hooks/useLookups';
+import { SearchableSelect } from './SearchableSelect';
+import { MultiChipSelect } from './MultiChipSelect';
 import type { CurrencyCode, FeeType, Trip, TripStatus } from '../types';
 import { CURRENCY_META } from '../utils/format';
 
@@ -11,6 +14,8 @@ interface EditTripModalProps {
 }
 
 export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
+  const { categories: canonicalCategories, couriers: canonicalCouriers, cities, rates: liveRates } =
+    useLookups();
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
 
   const [title, setTitle] = useState(trip.title);
@@ -123,11 +128,12 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
               <label htmlFor="edit-trip-origin">
                 {isReadyIndo ? 'Kota Pengiriman Lokal' : 'Kota Kepulangan (Indonesia)'}
               </label>
-              <input
+              <SearchableSelect
                 id="edit-trip-origin"
                 required
                 value={originCity}
-                onChange={(e) => setOriginCity(e.target.value)}
+                options={cities.map((c) => ({ value: c.name, label: c.name }))}
+                onChange={(val) => setOriginCity(val)}
               />
             </div>
 
@@ -255,7 +261,7 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
                     onChange={(e) => {
                       const code = e.target.value as CurrencyCode;
                       setCurrencyCode(code);
-                      setExchangeRateIdr(CURRENCY_META[code].defaultRate);
+                      setExchangeRateIdr(liveRates[code] ?? CURRENCY_META[code].defaultRate);
                     }}
                   >
                     <option value="JPY">JPY</option>
@@ -323,22 +329,27 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
               />
             </div>
 
-            <div className="field">
-              <label htmlFor="edit-trip-cats">Kategori Diterima</label>
-              <input
-                id="edit-trip-cats"
+            <div className="field field-full">
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                Kategori Diterima
+              </span>
+              <MultiChipSelect
+                options={canonicalCategories}
                 value={acceptedCategories}
-                onChange={(e) => setAcceptedCategories(e.target.value)}
-                placeholder="Skincare, Snacks, Fashion"
+                onChange={setAcceptedCategories}
+                ariaLabel="Kategori Diterima"
               />
             </div>
 
             <div className="field field-full">
-              <label htmlFor="edit-trip-couriers">Kurir Lokal yang Didukung</label>
-              <input
-                id="edit-trip-couriers"
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                Kurir Lokal yang Didukung
+              </span>
+              <MultiChipSelect
+                options={canonicalCouriers}
                 value={supportedCouriers}
-                onChange={(e) => setSupportedCouriers(e.target.value)}
+                onChange={setSupportedCouriers}
+                ariaLabel="Kurir Lokal yang Didukung"
               />
             </div>
 

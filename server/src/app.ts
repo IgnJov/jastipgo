@@ -7,6 +7,7 @@ import { createTripsRouter } from './routes/trips.js';
 import { createRequestsRouter } from './routes/requests.js';
 import { createOrdersRouter } from './routes/orders.js';
 import { createCalculatorRouter } from './routes/calculator.js';
+import { createLookupsRouter } from './routes/lookups.js';
 
 export function createApp(db: Db) {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp(db: Db) {
   app.use('/api/requests', createRequestsRouter(db));
   app.use('/api/orders', createOrdersRouter(db));
   app.use('/api/calculator', createCalculatorRouter());
+  app.use('/api/lookups', createLookupsRouter());
 
   return app;
 }

@@ -271,4 +271,37 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  getLookupsMetadata: () =>
+    apiFetch<{ categories: string[]; couriers: string[] }>('/api/lookups/metadata'),
+
+  getAirports: (q?: string) => {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return apiFetch<{
+      airports: Array<{
+        iata: string;
+        airportName: string;
+        city: string;
+        country: string;
+        currencyCode: import('../types').CurrencyCode;
+      }>;
+    }>(`/api/lookups/airports${qs}`);
+  },
+
+  getLiveRates: () =>
+    apiFetch<{
+      source: 'live' | 'fallback';
+      rates: Record<import('../types').CurrencyCode, number>;
+      updatedAt: string;
+    }>('/api/lookups/rates'),
+
+  getRegions: (level: 'provinces' | 'regencies' | 'districts', parentCode?: string, q?: string) => {
+    const params = new URLSearchParams({ level });
+    if (parentCode) params.set('parentCode', parentCode);
+    if (q) params.set('q', q);
+    return apiFetch<{
+      source: 'live' | 'fallback';
+      regions: Array<{ code: string; name: string }>;
+    }>(`/api/lookups/regions?${params.toString()}`);
+  },
 };

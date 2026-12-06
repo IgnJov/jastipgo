@@ -219,3 +219,27 @@ export interface Order {
   dispute?: OrderDispute | null;
   review?: OrderReview | null;
 }
+
+export interface AirportHub {
+  iata: string;
+  airportName: string;
+  city: string;
+  country: string;
+  currencyCode: CurrencyCode;
+}
+
+export interface RegionItem {
+  code: string;
+  name: string;
+}
+
+export interface LookupsMetadata {
+  categories: string[];
+  couriers: string[];
+}
+
+export interface LiveRatesPayload {
+  source: 'live' | 'fallback';
+  rates: Record<CurrencyCode, number>;
+  updatedAt: string;
+}
