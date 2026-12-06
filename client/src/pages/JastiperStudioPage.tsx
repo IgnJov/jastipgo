@@ -85,6 +85,7 @@ export function JastiperStudioPage({
     categories: canonicalCategories,
     couriers: canonicalCouriers,
     airports,
+    countries,
     cities,
     rates: liveRates,
     ratesSource,
@@ -1130,20 +1131,51 @@ export function JastiperStudioPage({
 
                     <div className="field">
                       <label htmlFor="trip-country">Negara Tujuan</label>
-                      <input
+                      <SearchableSelect
                         id="trip-country"
                         required
                         value={destinationCountry}
-                        onChange={(e) => setDestinationCountry(e.target.value)}
+                        placeholder="Pilih atau ketik negara..."
+                        options={countries.map((c) => ({
+                          value: c.name,
+                          label: c.name,
+                          sublabel: `${c.code} · ${c.currencyCode}`,
+                          data: c,
+                        }))}
+                        onChange={(val, opt) => {
+                          setDestinationCountry(val);
+                          const matched = opt?.data as { currencyCode?: CurrencyCode } | undefined;
+                          if (matched?.currencyCode) {
+                            const curr = matched.currencyCode;
+                            setCurrencyCode(curr);
+                            setExchangeRateIdr(liveRates[curr] ?? CURRENCY_META[curr].defaultRate);
+                          }
+                        }}
                       />
                     </div>
                     <div className="field">
                       <label htmlFor="trip-city">Kota Negara Tujuan</label>
-                      <input
+                      <SearchableSelect
                         id="trip-city"
                         required
                         value={destinationCity}
-                        onChange={(e) => setDestinationCity(e.target.value)}
+                        placeholder="Pilih atau ketik kota..."
+                        options={Array.from(
+                          new Map(
+                            airports
+                              .filter(
+                                (a) =>
+                                  !destinationCountry ||
+                                  a.country.toLowerCase() === destinationCountry.toLowerCase(),
+                              )
+                              .map((a) => [a.city, a]),
+                          ).values(),
+                        ).map((a) => ({
+                          value: a.city,
+                          label: a.city,
+                          sublabel: `${a.iata} · ${a.country}`,
+                        }))}
+                        onChange={(val) => setDestinationCity(val)}
                       />
                     </div>
                     <div className="field">

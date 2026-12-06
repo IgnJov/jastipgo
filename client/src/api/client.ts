@@ -304,4 +304,16 @@ export const api = {
       regions: Array<{ code: string; name: string }>;
     }>(`/api/lookups/regions?${params.toString()}`);
   },
+
+  getCountries: (q?: string) => {
+    const qs = q ? `?q=${encodeURIComponent(q)}` : '';
+    return apiFetch<{
+      source: 'live' | 'fallback';
+      countries: Array<{
+        code: string;
+        name: string;
+        currencyCode: import('../types').CurrencyCode;
+      }>;
+    }>(`/api/lookups/countries${qs}`);
+  },
 };

@@ -13,7 +13,9 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { CurrencyCode, CustomRequest, FulfillmentMode, User } from '../types';
+import { useLookups } from '../hooks/useLookups';
+import { SearchableSelect } from '../components/SearchableSelect';
+import type { CountryLookup, CurrencyCode, CustomRequest, FulfillmentMode, User } from '../types';
 import { CURRENCY_META, formatDateID, formatForeign, formatIDR } from '../utils/format';
 
 interface RequestsPageProps {
@@ -29,6 +31,7 @@ export function RequestsPage({
   onOrderCreated,
   onNotify,
 }: RequestsPageProps) {
+  const { countries } = useLookups();
   const [requests, setRequests] = useState<CustomRequest[]>([]);
   const [modeFilter, setModeFilter] = useState<'all' | FulfillmentMode>('all');
   const [search, setSearch] = useState('');
@@ -297,11 +300,11 @@ export function RequestsPage({
                 onChange={(e) => setCountryFilter(e.target.value)}
               >
                 <option value="all">Semua Wilayah</option>
-                <option value="Jepang">Jepang</option>
-                <option value="Korea Selatan">Korea Selatan</option>
-                <option value="Singapura">Singapura</option>
-                <option value="Thailand">Thailand</option>
-                <option value="Indonesia">Indonesia (Lokal)</option>
+                {countries.map((c) => (
+                  <option key={c.code} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -537,18 +540,24 @@ export function RequestsPage({
                   <>
                     <div className="field">
                       <label htmlFor="req-country">Negara Tujuan</label>
-                      <select
+                      <SearchableSelect<CountryLookup>
                         id="req-country"
+                        required
                         value={targetCountry}
-                        onChange={(e) => setTargetCountry(e.target.value)}
-                      >
-                        <option value="Jepang">Jepang</option>
-                        <option value="Korea Selatan">Korea Selatan</option>
-                        <option value="Singapura">Singapura</option>
-                        <option value="Thailand">Thailand</option>
-                        <option value="Prancis">Prancis</option>
-                        <option value="Amerika Serikat">Amerika Serikat</option>
-                      </select>
+                        placeholder="Pilih atau ketik negara..."
+                        options={countries.map((c) => ({
+                          value: c.name,
+                          label: c.name,
+                          sublabel: `${c.code} · ${c.currencyCode}`,
+                          data: c,
+                        }))}
+                        onChange={(val, opt) => {
+                          setTargetCountry(val);
+                          if (opt?.data && opt.data.currencyCode !== 'IDR') {
+                            setCurrencyCode(opt.data.currencyCode);
+                          }
+                        }}
+                      />
                     </div>
                     <div className="field">
                       <label htmlFor="req-curr">Mata Uang</label>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { AirportHub, CurrencyCode, LiveRatesPayload, RegionItem } from '../types';
+import type { AirportHub, CountryLookup, CurrencyCode, LiveRatesPayload, RegionItem } from '../types';
 import { CURRENCY_META } from '../utils/format';
 
 export const DEFAULT_CATEGORIES = [
@@ -43,6 +43,24 @@ export const DEFAULT_AIRPORTS: AirportHub[] = [
   { iata: 'SUB', airportName: 'Juanda International', city: 'Surabaya', country: 'Indonesia', currencyCode: 'IDR' },
 ];
 
+export const DEFAULT_COUNTRIES: CountryLookup[] = [
+  { code: 'JP', name: 'Jepang', currencyCode: 'JPY' },
+  { code: 'KR', name: 'Korea Selatan', currencyCode: 'KRW' },
+  { code: 'SG', name: 'Singapura', currencyCode: 'SGD' },
+  { code: 'TH', name: 'Thailand', currencyCode: 'THB' },
+  { code: 'MY', name: 'Malaysia', currencyCode: 'SGD' },
+  { code: 'FR', name: 'Prancis', currencyCode: 'EUR' },
+  { code: 'NL', name: 'Belanda', currencyCode: 'EUR' },
+  { code: 'IT', name: 'Italia', currencyCode: 'EUR' },
+  { code: 'DE', name: 'Jerman', currencyCode: 'EUR' },
+  { code: 'GB', name: 'Inggris', currencyCode: 'GBP' },
+  { code: 'US', name: 'Amerika Serikat', currencyCode: 'USD' },
+  { code: 'AU', name: 'Australia', currencyCode: 'USD' },
+  { code: 'TW', name: 'Taiwan', currencyCode: 'USD' },
+  { code: 'HK', name: 'Hong Kong', currencyCode: 'USD' },
+  { code: 'ID', name: 'Indonesia', currencyCode: 'IDR' },
+];
+
 export const DEFAULT_CITIES: RegionItem[] = [
   { code: '31.74', name: 'Jakarta Selatan' },
   { code: '31.71', name: 'Jakarta Pusat' },
@@ -80,6 +98,7 @@ let cachedLookups: {
   categories: string[];
   couriers: string[];
   airports: AirportHub[];
+  countries: CountryLookup[];
   cities: RegionItem[];
   ratesPayload: LiveRatesPayload;
 } | null = null;
@@ -93,6 +112,9 @@ export function useLookups() {
   );
   const [airports, setAirports] = useState<AirportHub[]>(
     cachedLookups?.airports ?? DEFAULT_AIRPORTS,
+  );
+  const [countries, setCountries] = useState<CountryLookup[]>(
+    cachedLookups?.countries ?? DEFAULT_COUNTRIES,
   );
   const [cities, setCities] = useState<RegionItem[]>(
     cachedLookups?.cities ?? DEFAULT_CITIES,
@@ -110,9 +132,10 @@ export function useLookups() {
     let active = true;
 
     async function loadAll() {
-      const [metaRes, airportRes, ratesRes, regionRes] = await Promise.allSettled([
+      const [metaRes, airportRes, countryRes, ratesRes, regionRes] = await Promise.allSettled([
         typeof api.getLookupsMetadata === 'function' ? api.getLookupsMetadata() : Promise.reject(),
         typeof api.getAirports === 'function' ? api.getAirports() : Promise.reject(),
+        typeof api.getCountries === 'function' ? api.getCountries() : Promise.reject(),
         typeof api.getLiveRates === 'function' ? api.getLiveRates() : Promise.reject(),
         typeof api.getRegions === 'function'
           ? api.getRegions('regencies')
@@ -133,6 +156,10 @@ export function useLookups() {
         airportRes.status === 'fulfilled' && airportRes.value.airports.length > 0
           ? airportRes.value.airports
           : DEFAULT_AIRPORTS;
+      const nextCountries =
+        countryRes.status === 'fulfilled' && countryRes.value.countries.length > 0
+          ? countryRes.value.countries
+          : DEFAULT_COUNTRIES;
       const nextRates =
         ratesRes.status === 'fulfilled' && ratesRes.value.rates
           ? ratesRes.value
@@ -143,16 +170,14 @@ export function useLookups() {
             };
       const nextCities =
         regionRes.status === 'fulfilled' && regionRes.value.regions.length > 0
-          ? regionRes.value.regions.map((r) => ({
-              code: r.code,
-              name: r.name.replace(/^Kota\s+/i, ''),
-            }))
+          ? regionRes.value.regions
           : DEFAULT_CITIES;
 
       cachedLookups = {
         categories: nextCategories,
         couriers: nextCouriers,
         airports: nextAirports,
+        countries: nextCountries,
         cities: nextCities,
         ratesPayload: nextRates,
       };
@@ -160,6 +185,7 @@ export function useLookups() {
       setCategories(nextCategories);
       setCouriers(nextCouriers);
       setAirports(nextAirports);
+      setCountries(nextCountries);
       setRatesPayload(nextRates);
       setCities(nextCities);
     }
@@ -174,6 +200,7 @@ export function useLookups() {
     categories,
     couriers,
     airports,
+    countries,
     cities,
     rates: ratesPayload.rates,
     ratesSource: ratesPayload.source,

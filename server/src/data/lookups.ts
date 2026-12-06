@@ -127,3 +127,37 @@ export const FALLBACK_REGENCIES: RegionItem[] = [
   { code: '64.71', name: 'Kota Balikpapan' },
   { code: '73.71', name: 'Kota Makassar' },
 ];
+
+export interface CountryLookup {
+  code: string;
+  name: string;
+  currencyCode: CurrencyCode;
+}
+
+export const FALLBACK_COUNTRIES: CountryLookup[] = [
+  { code: 'JP', name: 'Jepang', currencyCode: 'JPY' },
+  { code: 'KR', name: 'Korea Selatan', currencyCode: 'KRW' },
+  { code: 'SG', name: 'Singapura', currencyCode: 'SGD' },
+  { code: 'TH', name: 'Thailand', currencyCode: 'THB' },
+  { code: 'MY', name: 'Malaysia', currencyCode: 'SGD' },
+  { code: 'FR', name: 'Prancis', currencyCode: 'EUR' },
+  { code: 'NL', name: 'Belanda', currencyCode: 'EUR' },
+  { code: 'IT', name: 'Italia', currencyCode: 'EUR' },
+  { code: 'DE', name: 'Jerman', currencyCode: 'EUR' },
+  { code: 'ES', name: 'Spanyol', currencyCode: 'EUR' },
+  { code: 'GB', name: 'Inggris', currencyCode: 'GBP' },
+  { code: 'US', name: 'Amerika Serikat', currencyCode: 'USD' },
+  { code: 'AU', name: 'Australia', currencyCode: 'USD' },
+  { code: 'TW', name: 'Taiwan', currencyCode: 'USD' },
+  { code: 'HK', name: 'Hong Kong', currencyCode: 'USD' },
+  { code: 'CN', name: 'Tiongkok', currencyCode: 'USD' },
+  { code: 'VN', name: 'Vietnam', currencyCode: 'USD' },
+  { code: 'PH', name: 'Filipina', currencyCode: 'USD' },
+  { code: 'CH', name: 'Swiss', currencyCode: 'EUR' },
+  { code: 'TR', name: 'Turki', currencyCode: 'USD' },
+  { code: 'AE', name: 'Uni Emirat Arab', currencyCode: 'USD' },
+  { code: 'SA', name: 'Arab Saudi', currencyCode: 'USD' },
+  { code: 'CA', name: 'Kanada', currencyCode: 'USD' },
+  { code: 'NZ', name: 'Selandia Baru', currencyCode: 'USD' },
+  { code: 'ID', name: 'Indonesia', currencyCode: 'IDR' },
+];

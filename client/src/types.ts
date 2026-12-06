@@ -243,3 +243,9 @@ export interface LiveRatesPayload {
   rates: Record<CurrencyCode, number>;
   updatedAt: string;
 }
+
+export interface CountryLookup {
+  code: string;
+  name: string;
+  currencyCode: CurrencyCode;
+}

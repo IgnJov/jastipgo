@@ -88,15 +88,54 @@ describe('GET /api/lookups/*', () => {
     expect(fallbackRes.body.rates.JPY).toBeGreaterThan(0);
   });
 
-  it('returns Indonesian regions with fallback support when upstream is unavailable', async () => {
+  it('aggregates all Indonesian regencies across provinces when parentCode is omitted', async () => {
+    const app = await makeApp();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/provinces.json')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              { code: '31', name: 'DKI Jakarta' },
+              { code: '32', name: 'Jawa Barat' },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/regencies/31.json')) {
+        return new Response(
+          JSON.stringify({ data: [{ code: '31.74', name: 'Kota Jakarta Selatan' }] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/regencies/32.json')) {
+        return new Response(
+          JSON.stringify({ data: [{ code: '32.73', name: 'Kota Bandung' }] }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const res = await request(app).get('/api/lookups/regions?level=regencies');
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe('live');
+    expect(res.body.regions).toHaveLength(2);
+    expect(res.body.regions.map((r: { name: string }) => r.name)).toContain('Kota Bandung');
+  });
+
+  it('returns curated + live countries list with currency mapping on /api/lookups/countries', async () => {
     const app = await makeApp();
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Offline'));
 
-    const res = await request(app).get('/api/lookups/regions?level=regencies&q=jakarta');
+    const res = await request(app).get('/api/lookups/countries?q=jepang');
     expect(res.status).toBe(200);
-    expect(res.body.regions.length).toBeGreaterThanOrEqual(4);
-    expect(res.body.regions.some((r: { name: string }) => r.name.includes('Jakarta Selatan'))).toBe(
-      true,
-    );
+    expect(res.body.countries.length).toBeGreaterThanOrEqual(1);
+    expect(res.body.countries[0]).toMatchObject({
+      code: 'JP',
+      name: 'Jepang',
+      currencyCode: 'JPY',
+    });
   });
 });

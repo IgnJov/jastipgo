@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from './SearchableSelect';
 import { MultiChipSelect } from './MultiChipSelect';
-import type { CurrencyCode, FeeType, Trip, TripStatus } from '../types';
+import type { CountryLookup, CurrencyCode, FeeType, Trip, TripStatus } from '../types';
 import { CURRENCY_META } from '../utils/format';
 
 interface EditTripModalProps {
@@ -14,8 +14,13 @@ interface EditTripModalProps {
 }
 
 export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
-  const { categories: canonicalCategories, couriers: canonicalCouriers, cities, rates: liveRates } =
-    useLookups();
+  const {
+    categories: canonicalCategories,
+    couriers: canonicalCouriers,
+    countries,
+    cities,
+    rates: liveRates,
+  } = useLookups();
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
 
   const [title, setTitle] = useState(trip.title);
@@ -141,39 +146,26 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
               <>
                 <div className="field">
                   <label htmlFor="edit-trip-country">Negara Tujuan</label>
-                  <select
+                  <SearchableSelect<CountryLookup>
                     id="edit-trip-country"
+                    required
                     value={destinationCountry}
-                    onChange={(e) => {
-                      const c = e.target.value;
-                      setDestinationCountry(c);
-                      if (c === 'Jepang') {
-                        setCurrencyCode('JPY');
-                        setExchangeRateIdr(CURRENCY_META.JPY.defaultRate);
-                        setAirportCode('NRT');
-                      } else if (c === 'Korea Selatan') {
-                        setCurrencyCode('KRW');
-                        setExchangeRateIdr(CURRENCY_META.KRW.defaultRate);
-                        setAirportCode('ICN');
-                      } else if (c === 'Singapura') {
-                        setCurrencyCode('SGD');
-                        setExchangeRateIdr(CURRENCY_META.SGD.defaultRate);
-                        setAirportCode('SIN');
-                      } else if (c === 'Thailand') {
-                        setCurrencyCode('THB');
-                        setExchangeRateIdr(CURRENCY_META.THB.defaultRate);
-                        setAirportCode('BKK');
+                    placeholder="Pilih atau ketik negara..."
+                    options={countries.map((c) => ({
+                      value: c.name,
+                      label: c.name,
+                      sublabel: `${c.code} · ${c.currencyCode}`,
+                      data: c,
+                    }))}
+                    onChange={(val, opt) => {
+                      setDestinationCountry(val);
+                      if (opt?.data) {
+                        const curr = opt.data.currencyCode;
+                        setCurrencyCode(curr);
+                        setExchangeRateIdr(liveRates[curr] ?? CURRENCY_META[curr].defaultRate);
                       }
                     }}
-                  >
-                    <option value="Jepang">Jepang</option>
-                    <option value="Korea Selatan">Korea Selatan</option>
-                    <option value="Singapura">Singapura</option>
-                    <option value="Thailand">Thailand</option>
-                    <option value="Prancis">Prancis</option>
-                    <option value="Amerika Serikat">Amerika Serikat</option>
-                    <option value="Inggris">Inggris</option>
-                  </select>
+                  />
                 </div>
 
                 <div className="field">

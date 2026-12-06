@@ -31,6 +31,13 @@ vi.mock('../api/client', () => ({
         },
       ],
     }),
+    getCountries: vi.fn().mockResolvedValue({
+      source: 'fallback',
+      countries: [
+        { code: 'JP', name: 'Jepang', currencyCode: 'JPY' },
+        { code: 'KR', name: 'Korea Selatan', currencyCode: 'KRW' },
+      ],
+    }),
     getLiveRates: vi.fn().mockResolvedValue({
       source: 'live',
       rates: {

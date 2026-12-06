@@ -55,7 +55,7 @@ export function SearchableSelect<T = unknown>({
       )
     : options;
 
-  const visibleOptions = filtered.slice(0, 12);
+  const visibleOptions = filtered.slice(0, 50);
   const clampedIndex = Math.min(activeIndex, Math.max(0, visibleOptions.length - 1));
   const activeOptionId =
     open && visibleOptions.length > 0 ? `${listId}-opt-${clampedIndex}` : undefined;

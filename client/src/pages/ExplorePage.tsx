@@ -5,6 +5,7 @@ import type { Trip, User } from '../types';
 import { TripCard } from '../components/TripCard';
 import { CostCalculator } from '../components/CostCalculator';
 import { TripDetailModal } from '../components/TripDetailModal';
+import { useLookups } from '../hooks/useLookups';
 
 interface ExplorePageProps {
   user: User | null;
@@ -12,10 +13,10 @@ interface ExplorePageProps {
   onOrderCreated: () => void;
 }
 
-const COUNTRIES = ['all', 'Jepang', 'Korea Selatan', 'Singapura', 'Thailand', 'Indonesia'];
-const CATEGORIES = ['all', 'Snacks', 'Skincare', 'Fashion', 'Elektronik', 'Ready Stock', 'Umum'];
-
 export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePageProps) {
+  const { categories: canonicalCategories, countries: lookupCountries } = useLookups();
+  const COUNTRIES = ['all', ...lookupCountries.map((c) => c.name)];
+  const CATEGORIES = ['all', ...canonicalCategories];
   const [mode, setMode] = useState<'all' | 'po_handcarry' | 'ready_indo'>('all');
   const [country, setCountry] = useState<string>('all');
   const [search, setSearch] = useState('');
