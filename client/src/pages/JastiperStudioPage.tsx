@@ -230,7 +230,13 @@ export function JastiperStudioPage({
           ? [
               {
                 title: firstItemTitle.trim(),
-                category: mode === 'ready_indo' ? 'Ready Indo' : 'Pilihan Jastiper',
+                category:
+                  acceptedCategories
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)[0] ||
+                  canonicalCategories[0] ||
+                  'Skincare & Beauty',
                 foreignPrice: firstItemPrice,
                 estWeightKg: 0.6,
                 stockQty: 6,
@@ -1046,7 +1052,7 @@ export function JastiperStudioPage({
                     setMode('po_handcarry');
                     setFeeValue(65000);
                     setCurrencyCode('JPY');
-                    setExchangeRateIdr(110);
+                    setExchangeRateIdr(liveRates.JPY ?? CURRENCY_META.JPY.defaultRate);
                   }}
                 >
                   <Plane size={15} /> PO Handcarry
@@ -1098,12 +1104,13 @@ export function JastiperStudioPage({
 
                 {mode === 'po_handcarry' && (
                   <>
-                    <div className="field field-full">
-                      <label htmlFor="trip-hub">Pilih Bandara / Kota Tujuan (Auto-Fill Rute &amp; Kurs)</label>
+                    <div className="field">
+                      <label htmlFor="trip-hub">Bandara / Kode IATA (Auto-Fill)</label>
                       <SearchableSelect<AirportHub>
                         id="trip-hub"
+                        required
                         value={airportHubQuery}
-                        placeholder="Ketik Tokyo, Seoul, NRT, ICN, SIN..."
+                        placeholder="Ketik Tokyo, Seoul, NRT, ICN..."
                         options={airports
                           .filter((a) => a.country !== 'Indonesia')
                           .map((a) => ({
@@ -1113,7 +1120,9 @@ export function JastiperStudioPage({
                             data: a,
                           }))}
                         onChange={(val, opt) => {
-                          setAirportHubQuery(val);
+                          const upper = val.toUpperCase();
+                          setAirportHubQuery(upper);
+                          setAirportCode(upper);
                           if (opt?.data) {
                             const hub = opt.data;
                             setDestinationCountry(hub.country);
@@ -1174,17 +1183,16 @@ export function JastiperStudioPage({
                           value: a.city,
                           label: a.city,
                           sublabel: `${a.iata} · ${a.country}`,
+                          data: a,
                         }))}
-                        onChange={(val) => setDestinationCity(val)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="trip-airport">Kode Bandara (IATA)</label>
-                      <input
-                        id="trip-airport"
-                        required
-                        value={airportCode}
-                        onChange={(e) => setAirportCode(e.target.value.toUpperCase())}
+                        onChange={(val, opt) => {
+                          setDestinationCity(val);
+                          const hub = opt?.data as AirportHub | undefined;
+                          if (hub) {
+                            setAirportCode(hub.iata);
+                            setAirportHubQuery(hub.iata);
+                          }
+                        }}
                       />
                     </div>
                     <div className="field">
@@ -1221,6 +1229,7 @@ export function JastiperStudioPage({
                         id="trip-return"
                         type="date"
                         required
+                        min={closePoDate}
                         value={returnDate}
                         onChange={(e) => setReturnDate(e.target.value)}
                       />

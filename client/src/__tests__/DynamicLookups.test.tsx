@@ -182,16 +182,15 @@ describe('Dynamic Lookup Components', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Buka Jastip Baru/i }));
 
-    // Airport quick-pick combobox present
-    const hubInput = screen.getByLabelText(/Pilih Bandara \/ Kota Tujuan/i);
+    // Airport quick-pick combobox present (unified Kode IATA + auto-fill)
+    const hubInput = screen.getByLabelText(/Bandara \/ Kode IATA/i) as HTMLInputElement;
     fireEvent.focus(hubInput);
     fireEvent.change(hubInput, { target: { value: 'ICN' } });
     fireEvent.mouseDown(screen.getByRole('option', { name: /Seoul \(ICN\)/i }));
 
     const cityInput = screen.getByLabelText(/Kota Negara Tujuan/i) as HTMLInputElement;
-    const iataInput = screen.getByLabelText(/Kode Bandara/i) as HTMLInputElement;
     expect(cityInput.value).toBe('Seoul');
-    expect(iataInput.value).toBe('ICN');
+    expect(hubInput.value).toBe('ICN');
 
     // Canonical multi-chip pickers rendered
     expect(screen.getByRole('group', { name: /Kategori Barang Diterima/i })).toBeTruthy();
