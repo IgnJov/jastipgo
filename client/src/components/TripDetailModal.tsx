@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   Package,
   Plane,
+  Share2,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ interface TripDetailModalProps {
   trip: Trip;
   user: User | null;
   onClose: () => void;
+  onShare?: (trip: Trip) => void;
   onRequireAuth: () => void;
   onOrderCreated: () => void;
 }
@@ -25,6 +27,7 @@ export function TripDetailModal({
   trip,
   user,
   onClose,
+  onShare,
   onRequireAuth,
   onOrderCreated,
 }: TripDetailModalProps) {
@@ -169,10 +172,36 @@ export function TripDetailModal({
               <span>· {formatFeeLabel(trip.feeType, trip.feeValue)}</span>
             </p>
           </div>
-          <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Tutup">
-            <X size={18} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {onShare && (
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => onShare(trip)}
+                aria-label="Bagikan Poster QR"
+                title="Bagikan Poster QR"
+              >
+                <Share2 size={17} />
+              </button>
+            )}
+            <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Tutup">
+              <X size={18} />
+            </button>
+          </div>
         </div>
+
+        {trip.status !== 'open' && (
+          <div className="customs-box warn" style={{ marginTop: 0 }}>
+            <div className="customs-box-title">
+              <AlertTriangle size={16} />
+              PO / Etalase Berstatus {trip.status.toUpperCase()}
+            </div>
+            <span>
+              Listing ini sudah tidak menerima titipan baru. Anda tetap dapat melihat detail
+              etalase atau tutup jendela ini untuk melihat jadwal terbuka lainnya di Jelajah.
+            </span>
+          </div>
+        )}
 
         <p style={{ fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>{trip.notes}</p>
 
@@ -383,13 +412,15 @@ export function TripDetailModal({
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
+          <button type="submit" className="btn btn-primary" disabled={loading || trip.status !== 'open'}>
             <ShieldCheck size={17} />
-            {loading
-              ? 'Mengirim Pesanan...'
-              : !user
-                ? 'Masuk untuk Ajukan Titipan'
-                : 'Ajukan Titipan (Dilindungi Rekber)'}
+            {trip.status !== 'open'
+              ? 'PO / Etalase Sudah Tutup'
+              : loading
+                ? 'Mengirim Pesanan...'
+                : !user
+                  ? 'Masuk untuk Ajukan Titipan'
+                  : 'Ajukan Titipan (Dilindungi Rekber)'}
           </button>
         </form>
       </div>

@@ -4,6 +4,7 @@ import {
   MapPin,
   Package,
   Plane,
+  Share2,
   ShieldCheck,
   Star,
   Truck,
@@ -14,9 +15,10 @@ import { formatDateID, formatFeeLabel, formatForeign, formatIDR, getInitials } f
 interface TripCardProps {
   trip: Trip;
   onSelect: (trip: Trip) => void;
+  onShare?: (trip: Trip) => void;
 }
 
-export function TripCard({ trip, onSelect }: TripCardProps) {
+export function TripCard({ trip, onSelect, onShare }: TripCardProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
   const usedPct = Math.min(100, Math.round((trip.baggageUsedKg / Math.max(1, trip.baggageTotalKg)) * 100));
   const lowestCatalogPrice =
@@ -240,9 +242,21 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
             </div>
           )}
 
-          <button type="button" className="btn btn-primary" onClick={() => onSelect(trip)}>
-            {isReadyIndo ? 'Pesan Ready Indo' : 'Titip Sekarang'}
-          </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <button type="button" className="btn btn-primary" onClick={() => onSelect(trip)}>
+              {isReadyIndo ? 'Pesan Ready Indo' : 'Titip Sekarang'}
+            </button>
+            {onShare && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => onShare(trip)}
+              >
+                <Share2 size={14} />
+                Bagikan QR
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </article>

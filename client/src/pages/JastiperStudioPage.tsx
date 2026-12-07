@@ -10,6 +10,7 @@ import {
   Pencil,
   Plane,
   Plus,
+  QrCode,
   RotateCcw,
   Search,
   ShoppingBag,
@@ -43,6 +44,7 @@ import { EditTripModal } from '../components/EditTripModal';
 import { CatalogManagerModal } from '../components/CatalogManagerModal';
 import { OrderProposalModal } from '../components/OrderProposalModal';
 import { StudioOrderDrawer, type DrawerContextState } from '../components/StudioOrderDrawer';
+import { ShareTripModal } from '../components/ShareTripModal';
 
 interface JastiperStudioPageProps {
   user: User | null;
@@ -95,6 +97,7 @@ export function JastiperStudioPage({
   const [showCreateTrip, setShowCreateTrip] = useState(false);
   const [editTripTarget, setEditTripTarget] = useState<Trip | null>(null);
   const [catalogTripTarget, setCatalogTripTarget] = useState<Trip | null>(null);
+  const [shareTripTarget, setShareTripTarget] = useState<Trip | null>(null);
   const [proposalTarget, setProposalTarget] = useState<Order | null>(null);
   const [confirmDeleteTripId, setConfirmDeleteTripId] = useState<number | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<Order | null>(null);
@@ -633,6 +636,14 @@ export function JastiperStudioPage({
                       </span>
 
                       <div className="order-actions-btns">
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => setShareTripTarget(trip)}
+                        >
+                          <QrCode size={15} />
+                          Bagikan QR
+                        </button>
                         <button
                           type="button"
                           className="btn btn-teal btn-sm"
@@ -2435,6 +2446,14 @@ export function JastiperStudioPage({
             });
             onRefresh();
           }}
+        />
+      )}
+
+      {shareTripTarget && (
+        <ShareTripModal
+          trip={shareTripTarget}
+          onClose={() => setShareTripTarget(null)}
+          onNotify={onNotify}
         />
       )}
     </div>

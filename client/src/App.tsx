@@ -22,6 +22,24 @@ export function App() {
   const [showHelp, setShowHelp] = useState(false);
   const [toast, setToast] = useState('');
 
+  const [deepTripId, setDeepTripId] = useState<number | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('trip');
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  });
+
+  const clearDeepTrip = useCallback(() => {
+    setDeepTripId(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('trip')) {
+        url.searchParams.delete('trip');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    }
+  }, []);
+
   const notify = useCallback((msg: string) => {
     setToast(msg);
   }, []);
@@ -118,8 +136,12 @@ export function App() {
         {activeTab === 'explore' && (
           <ExplorePage
             user={user}
+            initialTripId={deepTripId}
+            onClearInitialTrip={clearDeepTrip}
+            onNotify={notify}
             onRequireAuth={() => setShowAuth(true)}
             onOrderCreated={() => {
+              clearDeepTrip();
               refreshAuthedData();
               setActiveTab('orders');
               notify('Titipan diajukan! Pantau konfirmasi & pembayaran Rekber di Pesanan Saya.');

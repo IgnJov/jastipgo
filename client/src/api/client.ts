@@ -80,6 +80,8 @@ export const api = {
     return apiFetch<{ trips: Trip[] }>(`/api/trips${q ? `?${q}` : ''}`);
   },
 
+  getTrip: (tripId: number) => apiFetch<{ trip: Trip }>(`/api/trips/${tripId}`),
+
   createTrip: (payload: Record<string, unknown>) =>
     apiFetch<{ trip: Trip }>('/api/trips', {
       method: 'POST',

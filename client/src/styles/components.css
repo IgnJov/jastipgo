@@ -3177,3 +3177,74 @@
   }
 }
 
+/* ==========================================================================
+   Shareable QR Social Poster Modal
+   ========================================================================== */
+.share-poster-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 20px;
+  align-items: start;
+}
+
+.share-poster-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-theme-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-theme-pills .country-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.share-poster-preview-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-paper);
+}
+
+.share-poster-frame {
+  width: 100%;
+  max-width: 260px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: 0 10px 28px rgba(20, 33, 43, 0.16);
+}
+
+.share-poster-frame.is-story {
+  aspect-ratio: 9 / 16;
+}
+
+.share-poster-frame.is-feed {
+  aspect-ratio: 1 / 1;
+  max-width: 300px;
+}
+
+.share-poster-frame canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+@media (max-width: 760px) {
+  .share-poster-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .share-poster-frame {
+    max-width: 240px;
+  }
+}
+
+

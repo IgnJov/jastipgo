@@ -5,15 +5,26 @@ import type { Trip, User } from '../types';
 import { TripCard } from '../components/TripCard';
 import { CostCalculator } from '../components/CostCalculator';
 import { TripDetailModal } from '../components/TripDetailModal';
+import { ShareTripModal } from '../components/ShareTripModal';
 import { useLookups } from '../hooks/useLookups';
 
 interface ExplorePageProps {
   user: User | null;
+  initialTripId?: number | null;
+  onClearInitialTrip?: () => void;
+  onNotify?: (msg: string) => void;
   onRequireAuth: () => void;
   onOrderCreated: () => void;
 }
 
-export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePageProps) {
+export function ExplorePage({
+  user,
+  initialTripId,
+  onClearInitialTrip,
+  onNotify,
+  onRequireAuth,
+  onOrderCreated,
+}: ExplorePageProps) {
   const pillScrollerRef = useRef<HTMLDivElement>(null);
   const { categories: canonicalCategories, countries: lookupCountries } = useLookups();
   const COUNTRIES = ['all', ...lookupCountries.map((c) => c.name)];
@@ -33,6 +44,7 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
   const [fetchError, setFetchError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
+  const [shareTrip, setShareTrip] = useState<Trip | null>(null);
 
   const activeAdvancedCount =
     (category !== 'all' ? 1 : 0) +
@@ -90,6 +102,25 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
       cancelled = true;
     };
   }, [mode, country, debouncedSearch, category, verifiedOnly, hasCatalog, sort, retryKey]);
+
+  useEffect(() => {
+    if (!initialTripId) return;
+    let cancelled = false;
+    api
+      .getTrip(initialTripId)
+      .then((res) => {
+        if (!cancelled) setSelectedTrip(res.trip);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          onNotify?.('Listing jastip dari tautan QR tidak ditemukan atau sudah dihapus.');
+          onClearInitialTrip?.();
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialTripId, onClearInitialTrip, onNotify]);
 
   return (
     <div>
@@ -285,7 +316,7 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
             </div>
           ) : (
             trips.map((trip) => (
-              <TripCard key={trip.id} trip={trip} onSelect={setSelectedTrip} />
+              <TripCard key={trip.id} trip={trip} onSelect={setSelectedTrip} onShare={setShareTrip} />
             ))
           )}
         </div>
@@ -299,7 +330,11 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
         <TripDetailModal
           trip={selectedTrip}
           user={user}
-          onClose={() => setSelectedTrip(null)}
+          onClose={() => {
+            setSelectedTrip(null);
+            onClearInitialTrip?.();
+          }}
+          onShare={(t) => setShareTrip(t)}
           onRequireAuth={() => {
             setSelectedTrip(null);
             onRequireAuth();
@@ -308,6 +343,14 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
             setSelectedTrip(null);
             onOrderCreated();
           }}
+        />
+      )}
+
+      {shareTrip && (
+        <ShareTripModal
+          trip={shareTrip}
+          onClose={() => setShareTrip(null)}
+          onNotify={onNotify}
         />
       )}
     </div>
