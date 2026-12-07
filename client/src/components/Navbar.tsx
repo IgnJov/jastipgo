@@ -75,6 +75,7 @@ export function Navbar({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={activeTab === item.id ? 'page' : undefined}
                   className={`nav-link-btn ${activeTab === item.id ? 'active' : ''}`}
                   onClick={() => onNavigate(item.id)}
                 >
@@ -130,6 +131,7 @@ export function Navbar({
             <button
               key={item.id}
               type="button"
+              aria-current={activeTab === item.id ? 'page' : undefined}
               className={`mobile-nav-item ${activeTab === item.id ? 'active' : ''}`}
               onClick={() => onNavigate(item.id)}
             >

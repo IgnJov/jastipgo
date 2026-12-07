@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -30,6 +30,7 @@ export function TripDetailModal({
 }: TripDetailModalProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
   const firstItem = trip.catalogItems.find((c) => c.stockQty > 0) || null;
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
 
   const [selectedCatalogId, setSelectedCatalogId] = useState<number | null>(
     firstItem ? firstItem.id : null,
@@ -43,10 +44,27 @@ export function TripDetailModal({
   const [itemNotes, setItemNotes] = useState('');
   const [domesticShippingIdr, setDomesticShippingIdr] = useState(isReadyIndo ? 22000 : 25000);
   const [shippingAddress, setShippingAddress] = useState(
-    user?.city ? `${user.city}, Indonesia` : 'Jl. Kemang Raya No. 42, Jakarta Selatan',
+    user?.city ? `${user.city}, Indonesia` : '',
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (lastFocusedRef.current && typeof lastFocusedRef.current.focus === 'function') {
+        lastFocusedRef.current.focus();
+      }
+    };
+  }, [onClose]);
 
   const selectedCatalogItem =
     selectedCatalogId !== null
@@ -85,6 +103,10 @@ export function TripDetailModal({
       setError('Anda sedang masuk sebagai Jastiper. Ganti ke akun Penitip (Client) untuk menitip barang.');
       return;
     }
+    if (!shippingAddress.trim()) {
+      setError('Mohon pilih atau isi alamat pengiriman tujuan Anda.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
@@ -97,7 +119,7 @@ export function TripDetailModal({
         estWeightKg,
         foreignPrice,
         domesticShippingIdr,
-        shippingAddress,
+        shippingAddress: shippingAddress.trim(),
       });
       onOrderCreated();
     } catch (err) {
@@ -108,7 +130,15 @@ export function TripDetailModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="trip-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="trip-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-sheet">
         <div className="modal-header">
           <div>

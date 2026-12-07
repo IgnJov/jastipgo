@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Briefcase, ShieldCheck, User as UserIcon, X } from 'lucide-react';
 import { api, setStoredToken } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
@@ -21,6 +21,17 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
   const [city, setCity] = useState('Jakarta Selatan');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const handleDemoLogin = async (demoEmail: string, label: string) => {
     setError('');
@@ -58,7 +69,15 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-sheet" style={{ maxWidth: 480 }}>
         <div className="modal-header">
           <div>

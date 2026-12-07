@@ -43,6 +43,9 @@ export function OrdersPage({
   const [disputeTarget, setDisputeTarget] = useState<Order | null>(null);
   const [reviewTarget, setReviewTarget] = useState<Order | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pay' | 'active' | 'done'>('all');
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
+  const [expandedReceiptId, setExpandedReceiptId] = useState<number | null>(null);
 
   if (!user) {
     return (
@@ -58,6 +61,28 @@ export function OrdersPage({
   }
 
   const clientOrders = orders.filter((o) => o.clientId === user.id);
+
+  const classifyClientOrder = (o: Order): 'pay' | 'active' | 'done' => {
+    if (o.status === 'COMPLETED' || o.status === 'CANCELLED') return 'done';
+    const needsSettle =
+      o.escrowStatus === 'DP_HELD' &&
+      o.remainingAmountIdr > 0 &&
+      (o.status === 'PURCHASING' || o.status === 'IN_TRANSIT');
+    if (o.status === 'AWAITING_PAYMENT' || needsSettle) return 'pay';
+    return 'active';
+  };
+
+  const filterCounts = {
+    all: clientOrders.length,
+    pay: clientOrders.filter((o) => classifyClientOrder(o) === 'pay').length,
+    active: clientOrders.filter((o) => classifyClientOrder(o) === 'active').length,
+    done: clientOrders.filter((o) => classifyClientOrder(o) === 'done').length,
+  };
+
+  const visibleOrders =
+    statusFilter === 'all'
+      ? clientOrders
+      : clientOrders.filter((o) => classifyClientOrder(o) === statusFilter);
 
   const handleComplete = async (orderId: number) => {
     setBusyId(orderId);
@@ -76,6 +101,7 @@ export function OrdersPage({
     setBusyId(orderId);
     try {
       await api.cancelOrder(orderId, 'Dibatalkan oleh Penitip');
+      setConfirmCancelId(null);
       onNotify('Pesanan dibatalkan.');
       onRefresh();
     } catch (err) {
@@ -134,6 +160,29 @@ export function OrdersPage({
             penerimaan barang.
           </p>
         </div>
+
+        {clientOrders.length > 0 && (
+          <div className="filter-pills" role="group" aria-label="Filter status pesanan saya">
+            {(
+              [
+                { key: 'all', label: 'Semua' },
+                { key: 'pay', label: 'Perlu Bayar' },
+                { key: 'active', label: 'Berjalan' },
+                { key: 'done', label: 'Selesai / Batal' },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.key}
+                type="button"
+                aria-pressed={statusFilter === pill.key}
+                className={`filter-pill ${statusFilter === pill.key ? 'active' : ''}`}
+                onClick={() => setStatusFilter(pill.key)}
+              >
+                {pill.label} ({filterCounts[pill.key]})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {clientOrders.length === 0 ? (
@@ -145,9 +194,14 @@ export function OrdersPage({
               : 'Jelajahi jadwal PO Handcarry atau Ready Indo untuk mulai menitip barang.'}
           </span>
         </div>
+      ) : visibleOrders.length === 0 ? (
+        <div className="empty-state">
+          <strong>Tidak ada pesanan di kategori ini</strong>
+          <span>Pilih filter lain untuk melihat pesanan Anda.</span>
+        </div>
       ) : (
         <div className="orders-list">
-          {clientOrders.map((order) => {
+          {visibleOrders.map((order) => {
             const isReadyIndo = order.fulfillmentMode === 'ready_indo';
             const needsSettlement =
               order.escrowStatus === 'DP_HELD' &&
@@ -219,13 +273,13 @@ export function OrdersPage({
                 />
 
                 {order.receiptImageUrl && (
-                  <div className="receipt-preview-strip">
+                  <div className="receipt-preview-strip" style={{ flexWrap: 'wrap' }}>
                     <img
                       src={order.receiptImageUrl}
                       alt={`Struk atau foto barang ${order.itemTitle}`}
                       className="receipt-thumb"
                     />
-                    <div style={{ flex: 1 }}>
+                    <div style={{ flex: 1, minWidth: 160 }}>
                       <strong style={{ fontSize: '0.9rem', display: 'block' }}>
                         {isReadyIndo ? 'Foto Barang / Packing dari Jastiper' : 'Struk Belanja Asli Diunggah'}
                       </strong>
@@ -233,14 +287,42 @@ export function OrdersPage({
                         Bukti belanja terlampir di Rekber JastipGo.
                       </span>
                     </div>
-                    <a
-                      href={order.receiptImageUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn btn-outline btn-sm"
-                    >
-                      <ExternalLink size={14} /> Lihat
-                    </a>
+                    {order.receiptImageUrl.startsWith('data:image/') ? (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        aria-expanded={expandedReceiptId === order.id}
+                        onClick={() =>
+                          setExpandedReceiptId((prev) => (prev === order.id ? null : order.id))
+                        }
+                      >
+                        <ExternalLink size={14} />{' '}
+                        {expandedReceiptId === order.id ? 'Tutup Foto' : 'Lihat'}
+                      </button>
+                    ) : (
+                      <a
+                        href={order.receiptImageUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline btn-sm"
+                      >
+                        <ExternalLink size={14} /> Lihat
+                      </a>
+                    )}
+                    {expandedReceiptId === order.id && (
+                      <div style={{ width: '100%', marginTop: 8 }}>
+                        <img
+                          src={order.receiptImageUrl}
+                          alt={`Perbesaran struk ${order.itemTitle}`}
+                          style={{
+                            maxWidth: '100%',
+                            maxHeight: 360,
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--border-hairline)',
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -262,7 +344,7 @@ export function OrdersPage({
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
-                          style={{ minHeight: 28, padding: '2px 8px' }}
+                          style={{ minHeight: 34, padding: '4px 10px' }}
                           onClick={() => copyTracking(order.trackingNumber)}
                         >
                           <Copy size={12} /> Salin
@@ -429,16 +511,35 @@ export function OrdersPage({
                     )}
 
                     {(order.status === 'PENDING_CONFIRMATION' ||
-                      order.status === 'AWAITING_PAYMENT') && (
-                      <button
-                        type="button"
-                        className="btn btn-danger-outline btn-sm"
-                        disabled={busyId === order.id}
-                        onClick={() => handleCancel(order.id)}
-                      >
-                        Batalkan
-                      </button>
-                    )}
+                      order.status === 'AWAITING_PAYMENT') &&
+                      (confirmCancelId === order.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busyId === order.id}
+                            onClick={() => handleCancel(order.id)}
+                          >
+                            Konfirmasi Batal
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => setConfirmCancelId(null)}
+                          >
+                            Kembali
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger-outline btn-sm"
+                          disabled={busyId === order.id}
+                          onClick={() => setConfirmCancelId(order.id)}
+                        >
+                          Batalkan
+                        </button>
+                      ))}
                   </div>
                 </div>
 

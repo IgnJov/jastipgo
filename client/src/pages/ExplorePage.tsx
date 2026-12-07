@@ -20,6 +20,7 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
   const [mode, setMode] = useState<'all' | 'po_handcarry' | 'ready_indo'>('all');
   const [country, setCountry] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [category, setCategory] = useState<string>('all');
   const [sort, setSort] = useState<string>('close_po');
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -28,6 +29,8 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
 
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const [selectedTrip, setSelectedTrip] = useState<Trip | null>(null);
 
   const activeAdvancedCount =
@@ -36,6 +39,12 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
     (verifiedOnly ? 1 : 0) +
     (hasCatalog ? 1 : 0);
 
+  const hasAnyFilter =
+    mode !== 'all' ||
+    country !== 'all' ||
+    search.trim() !== '' ||
+    activeAdvancedCount > 0;
+
   const resetAdvancedFilters = () => {
     setCategory('all');
     setSort('close_po');
@@ -43,16 +52,35 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
     setHasCatalog(false);
   };
 
+  const resetAllFilters = () => {
+    setMode('all');
+    setCountry('all');
+    setSearch('');
+    setDebouncedSearch('');
+    resetAdvancedFilters();
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setFetchError('');
     api
-      .listTrips({ mode, country, search, category, verifiedOnly, hasCatalog, sort })
+      .listTrips({ mode, country, search: debouncedSearch, category, verifiedOnly, hasCatalog, sort })
       .then((res) => {
         if (!cancelled) setTrips(res.trips);
       })
-      .catch(() => {
-        if (!cancelled) setTrips([]);
+      .catch((err) => {
+        if (!cancelled) {
+          setTrips([]);
+          setFetchError((err as Error).message || 'Gagal memuat jadwal jastip.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -60,7 +88,7 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
     return () => {
       cancelled = true;
     };
-  }, [mode, country, search, category, verifiedOnly, hasCatalog, sort]);
+  }, [mode, country, debouncedSearch, category, verifiedOnly, hasCatalog, sort, retryKey]);
 
   return (
     <div>
@@ -210,10 +238,33 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
             <div className="surface-panel" style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
               Memuat jadwal PO Handcarry &amp; Ready Indo...
             </div>
+          ) : fetchError ? (
+            <div className="empty-state">
+              <strong>Gagal memuat jadwal jastip</strong>
+              <span>{fetchError}</span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setRetryKey((k) => k + 1)}
+              >
+                <RotateCcw size={14} />
+                Coba Lagi
+              </button>
+            </div>
           ) : trips.length === 0 ? (
             <div className="empty-state">
               <strong>Belum ada jadwal jastip yang cocok</strong>
               <span>Coba ubah filter negara atau kata kunci pencarian Anda.</span>
+              {hasAnyFilter && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={resetAllFilters}
+                >
+                  <RotateCcw size={14} />
+                  Reset Semua Filter
+                </button>
+              )}
             </div>
           ) : (
             trips.map((trip) => (

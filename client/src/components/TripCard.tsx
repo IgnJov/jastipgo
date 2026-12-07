@@ -140,9 +140,27 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
               <div className="baggage-meter-top">
                 <span>
                   Sisa Bagasi:{' '}
-                  <strong className="mono" style={{ color: 'var(--ink-primary)' }}>
+                  <strong
+                    className="mono"
+                    style={{
+                      color:
+                        trip.baggageRemainingKg <= 2 ? 'var(--status-amber)' : 'var(--ink-primary)',
+                    }}
+                  >
                     {trip.baggageRemainingKg} / {trip.baggageTotalKg} kg
                   </strong>
+                  {trip.baggageRemainingKg <= 2 && trip.baggageRemainingKg > 0 && (
+                    <span
+                      style={{
+                        marginLeft: 6,
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        color: 'var(--status-amber)',
+                      }}
+                    >
+                      · Hampir Penuh
+                    </span>
+                  )}
                 </span>
                 <span>Tiba ID: {formatDateID(trip.returnDate)}</span>
               </div>
@@ -172,7 +190,24 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
                   <ShieldCheck size={13} />
                   Rekber Aman · Bisa DP 50%
                 </span>
-                <span className="badge badge-neutral">{trip.acceptedCategories}</span>
+                {(() => {
+                  const cats = trip.acceptedCategories
+                    .split(',')
+                    .map((c) => c.trim())
+                    .filter(Boolean);
+                  const visible = cats.slice(0, 2);
+                  const extra = cats.length - visible.length;
+                  return (
+                    <>
+                      {visible.map((cat) => (
+                        <span key={cat} className="badge badge-neutral">
+                          {cat}
+                        </span>
+                      ))}
+                      {extra > 0 && <span className="badge badge-neutral">+{extra} kategori</span>}
+                    </>
+                  );
+                })()}
               </>
             )}
           </div>

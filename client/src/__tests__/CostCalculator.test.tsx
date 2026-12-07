@@ -26,7 +26,7 @@ describe('CostCalculator', () => {
   it('switches to Ready Indo mode showing direct IDR pricing and zero Bea Cukai', () => {
     render(<CostCalculator />);
 
-    const readyBtn = screen.getByRole('button', { name: /Ready Indo/i });
+    const readyBtn = screen.getByRole('tab', { name: /Ready Indo/i });
     fireEvent.click(readyBtn);
 
     expect(screen.getByText(/Tanpa Penerbangan · Bebas Bea Cukai/i)).toBeInTheDocument();

@@ -15,6 +15,7 @@ import {
 import { api } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from '../components/SearchableSelect';
+import { AddressRegionPicker } from '../components/AddressRegionPicker';
 import type { CountryLookup, CurrencyCode, CustomRequest, FulfillmentMode, User } from '../types';
 import { CURRENCY_META, formatDateID, formatForeign, formatIDR } from '../utils/format';
 
@@ -31,10 +32,11 @@ export function RequestsPage({
   onOrderCreated,
   onNotify,
 }: RequestsPageProps) {
-  const { countries } = useLookups();
+  const { countries, rates: liveRates } = useLookups();
   const [requests, setRequests] = useState<CustomRequest[]>([]);
   const [modeFilter, setModeFilter] = useState<'all' | FulfillmentMode>('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [offerFilter, setOfferFilter] = useState('all');
@@ -42,8 +44,17 @@ export function RequestsPage({
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [offerTarget, setOfferTarget] = useState<CustomRequest | null>(null);
+  const [acceptTarget, setAcceptTarget] = useState<{
+    requestId: number;
+    offerId: number;
+    title: string;
+  } | null>(null);
+  const [acceptAddress, setAcceptAddress] = useState('');
 
   const activeAdvancedCount =
     (countryFilter !== 'all' ? 1 : 0) +
@@ -51,11 +62,21 @@ export function RequestsPage({
     (offerFilter !== 'all' ? 1 : 0) +
     (sort !== 'most_ikut' ? 1 : 0);
 
+  const hasAnyFilter =
+    modeFilter !== 'all' || search.trim() !== '' || activeAdvancedCount > 0;
+
   const resetAdvancedFilters = () => {
     setCountryFilter('all');
     setStatusFilter('all');
     setOfferFilter('all');
     setSort('most_ikut');
+  };
+
+  const resetAllFilters = () => {
+    setModeFilter('all');
+    setSearch('');
+    setDebouncedSearch('');
+    resetAdvancedFilters();
   };
 
   // Create request form
@@ -75,20 +96,43 @@ export function RequestsPage({
   const [offerMsg, setOfferMsg] = useState('');
   const [formError, setFormError] = useState('');
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (!showCreate && !offerTarget && !acceptTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowCreate(false);
+        setOfferTarget(null);
+        setAcceptTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreate, offerTarget, acceptTarget]);
+
   const loadRequests = async () => {
     setLoading(true);
+    setFetchError('');
     try {
       const res = await api.listRequests({
         mode: modeFilter,
         country: countryFilter,
-        search,
+        search: debouncedSearch,
         status: statusFilter,
         offerFilter,
         sort,
       });
       setRequests(res.requests);
-    } catch {
+    } catch (err) {
       setRequests([]);
+      setFetchError((err as Error).message || 'Gagal memuat papan Titip Barang.');
     } finally {
       setLoading(false);
     }
@@ -97,11 +141,12 @@ export function RequestsPage({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setFetchError('');
     api
       .listRequests({
         mode: modeFilter,
         country: countryFilter,
-        search,
+        search: debouncedSearch,
         status: statusFilter,
         offerFilter,
         sort,
@@ -109,8 +154,11 @@ export function RequestsPage({
       .then((res) => {
         if (!cancelled) setRequests(res.requests);
       })
-      .catch(() => {
-        if (!cancelled) setRequests([]);
+      .catch((err) => {
+        if (!cancelled) {
+          setRequests([]);
+          setFetchError((err as Error).message || 'Gagal memuat papan Titip Barang.');
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -118,7 +166,7 @@ export function RequestsPage({
     return () => {
       cancelled = true;
     };
-  }, [modeFilter, countryFilter, search, statusFilter, offerFilter, sort]);
+  }, [modeFilter, countryFilter, debouncedSearch, statusFilter, offerFilter, sort, retryKey]);
 
   const handleIkutTitip = async (requestId: number) => {
     if (!user) {
@@ -141,6 +189,7 @@ export function RequestsPage({
       return;
     }
     setFormError('');
+    setSubmitting(true);
     try {
       await api.createRequest({
         fulfillmentMode: reqMode,
@@ -159,6 +208,8 @@ export function RequestsPage({
       loadRequests();
     } catch (err) {
       setFormError((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -171,7 +222,7 @@ export function RequestsPage({
     setQuotedRateIdr(
       req.fulfillmentMode === 'ready_indo'
         ? 1
-        : CURRENCY_META[req.currencyCode]?.defaultRate || 110,
+        : liveRates[req.currencyCode] ?? CURRENCY_META[req.currencyCode]?.defaultRate ?? 110,
     );
     setQuotedFeeIdr(req.offeredFeeIdr);
     setOfferMsg('');
@@ -182,6 +233,7 @@ export function RequestsPage({
     e.preventDefault();
     if (!offerTarget) return;
     setFormError('');
+    setSubmitting(true);
     try {
       await api.createOffer(offerTarget.id, {
         quotedRateIdr,
@@ -194,19 +246,38 @@ export function RequestsPage({
       loadRequests();
     } catch (err) {
       setFormError((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleAcceptOffer = async (requestId: number, offerId: number) => {
+  const handleOpenAcceptOffer = (req: CustomRequest, offerId: number) => {
     if (!user) {
       onRequireAuth();
       return;
     }
+    setFormError('');
+    setAcceptAddress(user.city ? `${user.city}, Indonesia` : '');
+    setAcceptTarget({ requestId: req.id, offerId, title: req.title });
+  };
+
+  const handleConfirmAcceptOffer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!acceptTarget) return;
+    if (!acceptAddress.trim()) {
+      setFormError('Mohon isi atau pilih alamat pengiriman tujuan Anda.');
+      return;
+    }
+    setFormError('');
+    setSubmitting(true);
     try {
-      await api.acceptOffer(requestId, offerId, `${user.city || 'Jakarta'}, Indonesia`);
+      await api.acceptOffer(acceptTarget.requestId, acceptTarget.offerId, acceptAddress.trim());
+      setAcceptTarget(null);
       onOrderCreated();
     } catch (err) {
-      onNotify((err as Error).message);
+      setFormError((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -361,10 +432,33 @@ export function RequestsPage({
         <div className="surface-panel" style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
           Memuat papan Titip Barang...
         </div>
+      ) : fetchError ? (
+        <div className="empty-state">
+          <strong>Gagal memuat papan Titip Barang</strong>
+          <span>{fetchError}</span>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => setRetryKey((k) => k + 1)}
+          >
+            <RotateCcw size={14} />
+            Coba Lagi
+          </button>
+        </div>
       ) : requests.length === 0 ? (
         <div className="empty-state">
           <strong>Belum ada permintaan Titip Barang yang cocok</strong>
           <span>Coba ubah kata kunci atau filter lanjutan Anda.</span>
+          {hasAnyFilter && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={resetAllFilters}
+            >
+              <RotateCcw size={14} />
+              Reset Semua Filter
+            </button>
+          )}
         </div>
       ) : (
         <div className="requests-grid">
@@ -456,7 +550,7 @@ export function RequestsPage({
                             <button
                               type="button"
                               className="btn btn-teal btn-sm"
-                              onClick={() => handleAcceptOffer(req.id, offer.id)}
+                              onClick={() => handleOpenAcceptOffer(req, offer.id)}
                             >
                               <ShieldCheck size={14} />
                               Terima &amp; Lanjut Rekber
@@ -486,11 +580,26 @@ export function RequestsPage({
 
       {/* Create Custom Request Modal */}
       {showCreate && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-req-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCreate(false);
+          }}
+        >
           <div className="modal-sheet">
             <div className="modal-header">
-              <h2 style={{ fontSize: '1.3rem' }}>Buat Permintaan Titip Barang</h2>
-              <button type="button" className="modal-close-btn" onClick={() => setShowCreate(false)}>
+              <h2 id="create-req-modal-title" style={{ fontSize: '1.3rem' }}>
+                Buat Permintaan Titip Barang
+              </h2>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Tutup"
+                onClick={() => setShowCreate(false)}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -620,8 +729,8 @@ export function RequestsPage({
                 </div>
               </div>
 
-              <button type="submit" className="btn btn-primary">
-                Publikasikan Permintaan
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? 'Mempublikasikan...' : 'Publikasikan Permintaan'}
               </button>
             </form>
           </div>
@@ -630,16 +739,31 @@ export function RequestsPage({
 
       {/* Submit Offer Modal (Jastiper) */}
       {offerTarget && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true">
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="submit-offer-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOfferTarget(null);
+          }}
+        >
           <div className="modal-sheet" style={{ maxWidth: 480 }}>
             <div className="modal-header">
               <div>
-                <h2 style={{ fontSize: '1.25rem' }}>Ajukan Penawaran Jastiper</h2>
+                <h2 id="submit-offer-modal-title" style={{ fontSize: '1.25rem' }}>
+                  Ajukan Penawaran Jastiper
+                </h2>
                 <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', marginTop: 3 }}>
                   {offerTarget.title}
                 </p>
               </div>
-              <button type="button" className="modal-close-btn" onClick={() => setOfferTarget(null)}>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Tutup"
+                onClick={() => setOfferTarget(null)}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -691,8 +815,55 @@ export function RequestsPage({
                   placeholder="Jelaskan jadwal belanja/kirim dan bukti struk yang disediakan."
                 />
               </div>
-              <button type="submit" className="btn btn-teal">
-                <Send size={16} /> Kirim Penawaran
+              <button type="submit" className="btn btn-teal" disabled={submitting}>
+                <Send size={16} /> {submitting ? 'Mengirim...' : 'Kirim Penawaran'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Accept Offer Address Confirmation Modal */}
+      {acceptTarget && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="accept-offer-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAcceptTarget(null);
+          }}
+        >
+          <div className="modal-sheet" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <div>
+                <h2 id="accept-offer-modal-title" style={{ fontSize: '1.25rem' }}>
+                  Konfirmasi Alamat Pengiriman
+                </h2>
+                <p style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', marginTop: 3 }}>
+                  {acceptTarget.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Tutup"
+                onClick={() => setAcceptTarget(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {formError && <div className="alert-error">{formError}</div>}
+            <form onSubmit={handleConfirmAcceptOffer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <AddressRegionPicker
+                idPrefix="accept-offer-addr"
+                value={acceptAddress}
+                onChange={setAcceptAddress}
+                required
+              />
+              <button type="submit" className="btn btn-teal" disabled={submitting}>
+                <ShieldCheck size={16} />
+                {submitting ? 'Memproses...' : 'Terima & Lanjut Rekber'}
               </button>
             </form>
           </div>

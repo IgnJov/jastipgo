@@ -169,6 +169,25 @@ export function JastiperStudioPage({
   const [firstItemTitle, setFirstItemTitle] = useState('');
   const [firstItemPrice, setFirstItemPrice] = useState(185000);
 
+  useEffect(() => {
+    if (mode === 'po_handcarry' && ratesSource === 'live' && liveRates[currencyCode]) {
+      setExchangeRateIdr((prev) => (prev === 110 ? liveRates[currencyCode] : prev));
+    }
+  }, [mode, ratesSource, liveRates, currencyCode]);
+
+  useEffect(() => {
+    if (!showCreateTrip && shipTargets.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowCreateTrip(false);
+        setShipTargets([]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreateTrip, shipTargets.length]);
+
   const jastiperOrders = useMemo(
     () => (user ? orders.filter((o) => o.jastiperId === user.id) : []),
     [orders, user],
@@ -1811,7 +1830,15 @@ export function JastiperStudioPage({
 
       {/* Modal: Buka Jastip Baru (PO Handcarry vs Ready Indo) */}
       {showCreateTrip && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="create-trip-title">
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-trip-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCreateTrip(false);
+          }}
+        >
           <div className="modal-sheet">
             <div className="modal-header">
               <div>
@@ -1822,7 +1849,12 @@ export function JastiperStudioPage({
                   Pilih mode PO Handcarry luar negeri atau Ready Indo (barang sendiri, kirim kurir lokal).
                 </p>
               </div>
-              <button type="button" className="modal-close-btn" onClick={() => setShowCreateTrip(false)}>
+              <button
+                type="button"
+                className="modal-close-btn"
+                aria-label="Tutup"
+                onClick={() => setShowCreateTrip(false)}
+              >
                 <X size={18} />
               </button>
             </div>
@@ -2218,7 +2250,15 @@ export function JastiperStudioPage({
 
       {/* Local Courier Dispatch Modal */}
       {shipTargets.length > 0 && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ship-modal-title">
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ship-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShipTargets([]);
+          }}
+        >
           <div className="modal-sheet" style={{ maxWidth: 460 }}>
             <div className="modal-header">
               <div>

@@ -89,9 +89,16 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
         {compact ? 'Kalkulator Cepat & Rekber' : 'Kalkulator Kurs, Fee & Cek Bea Cukai'}
       </h2>
 
-      <div className="segmented-control" style={{ width: '100%', marginBottom: 14 }}>
+      <div
+        className="segmented-control"
+        role="tablist"
+        aria-label="Mode kalkulator"
+        style={{ width: '100%', marginBottom: 14 }}
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'po_handcarry'}
           className={`segmented-btn ${mode === 'po_handcarry' ? 'active' : ''}`}
           style={{ flex: 1, justifyContent: 'center' }}
           onClick={() => handleModeChange('po_handcarry')}
@@ -101,6 +108,8 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={mode === 'ready_indo'}
           className={`segmented-btn ${mode === 'ready_indo' ? 'active' : ''}`}
           style={{ flex: 1, justifyContent: 'center' }}
           onClick={() => handleModeChange('ready_indo')}
@@ -253,6 +262,15 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
           <span>
             Harga Barang{' '}
             {mode === 'po_handcarry' ? `(${formatForeign(foreignPrice * quantity, currency)})` : ''}
+            {compact && mode === 'po_handcarry' && (
+              <span
+                className="mono"
+                style={{ display: 'block', fontSize: '0.75rem', color: 'var(--ink-muted)' }}
+              >
+                1 {currency} = {formatIDR(exchangeRateIdr)}
+                {ratesSource === 'live' ? ' · Kurs Live' : ''}
+              </span>
+            )}
           </span>
           <span className="mono">{formatIDR(estimate.itemSubtotalIdr)}</span>
         </div>
