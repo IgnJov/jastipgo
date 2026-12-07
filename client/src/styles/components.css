@@ -176,6 +176,25 @@
   background: rgba(255, 255, 255, 0.22);
 }
 
+.btn-nav-help {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.btn-nav-help:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
 /* ==========================================================================
    Mobile Bottom Navigation Bar (Optimized for Mobile Layout!)
    ========================================================================== */
@@ -184,6 +203,15 @@
 }
 
 @media (max-width: 860px) {
+  .btn-nav-help {
+    padding: 0 10px;
+    width: 38px;
+    justify-content: center;
+  }
+
+  .btn-nav-help-label {
+    display: none;
+  }
   .top-nav-inner {
     padding: 0 16px;
     height: 56px;
@@ -330,6 +358,33 @@
   background: var(--border-hairline);
 }
 
+.pill-scroller-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.pill-scroll-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pill-scroll-btn:hover {
+  border-color: var(--brand-teal);
+  color: var(--brand-teal);
+}
+
 .pill-scroller {
   display: flex;
   align-items: center;
@@ -339,6 +394,8 @@
   -webkit-overflow-scrolling: touch;
   padding: 0 28px 2px 0;
   max-width: 100%;
+  flex: 1;
+  min-width: 0;
   -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
   mask-image: linear-gradient(to right, #000 90%, transparent 100%);
 }
@@ -410,7 +467,8 @@
     margin-bottom: 16px;
   }
 
-  .filter-divider {
+  .filter-divider,
+  .pill-scroll-btn {
     display: none;
   }
 
@@ -586,7 +644,6 @@
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
 }
 
 .metric-cell-label {
@@ -962,8 +1019,9 @@
 .customs-box {
   margin-top: 14px;
   padding: 12px 14px;
-  border-radius: var(--radius-md);
-  border: 1px solid;
+  border-radius: var(--radius-sm);
+  border: none;
+  border-left: 3px solid;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -972,13 +1030,13 @@
 
 .customs-box.safe {
   background: var(--status-emerald-soft);
-  border-color: var(--status-emerald-border);
+  border-left-color: var(--status-emerald);
   color: var(--status-emerald);
 }
 
 .customs-box.warn {
   background: var(--status-crimson-soft);
-  border-color: var(--status-crimson-border);
+  border-left-color: var(--status-crimson);
   color: var(--status-crimson);
 }
 
@@ -1465,7 +1523,6 @@
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--bg-paper);
-  border: 1px solid var(--border-hairline);
 }
 
 @media (max-width: 680px) {

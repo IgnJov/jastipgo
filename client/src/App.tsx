@@ -4,6 +4,7 @@ import { api, getStoredToken, setStoredToken } from './api/client';
 import type { Order, Trip, User } from './types';
 import { Navbar, type NavTab } from './components/Navbar';
 import { AuthModal } from './components/AuthModal';
+import { HelpGuideModal } from './components/HelpGuideModal';
 import { ExplorePage } from './pages/ExplorePage';
 import { RequestsPage } from './pages/RequestsPage';
 import { CalculatorPage } from './pages/CalculatorPage';
@@ -16,7 +17,9 @@ export function App() {
   const [escrowHeldIdr, setEscrowHeldIdr] = useState(0);
   const [orders, setOrders] = useState<Order[]>([]);
   const [myTrips, setMyTrips] = useState<Trip[]>([]);
+  const [studioLoading, setStudioLoading] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
   const [toast, setToast] = useState('');
 
   const notify = useCallback((msg: string) => {
@@ -36,23 +39,31 @@ export function App() {
       setOrders([]);
       setMyTrips([]);
       setEscrowHeldIdr(0);
+      setStudioLoading(false);
       return;
     }
+    setStudioLoading(true);
     try {
       const me = await api.me();
       setUser(me.user);
       setEscrowHeldIdr(me.escrowHeldIdr);
-      const ordRes = await api.listOrders();
-      setOrders(ordRes.orders);
       if (me.user.role === 'jastiper') {
-        const tripRes = await api.listTrips({ mine: true });
+        const [ordRes, tripRes] = await Promise.all([
+          api.listOrders(),
+          api.listTrips({ mine: true }),
+        ]);
+        setOrders(ordRes.orders);
         setMyTrips(tripRes.trips);
       } else {
+        const ordRes = await api.listOrders();
+        setOrders(ordRes.orders);
         setMyTrips([]);
       }
     } catch {
       setStoredToken('');
       setUser(null);
+    } finally {
+      setStudioLoading(false);
     }
   }, []);
 
@@ -99,6 +110,7 @@ export function App() {
         user={user}
         pendingOrdersCount={pendingOrdersCount}
         onOpenAuth={() => setShowAuth(true)}
+        onOpenHelp={() => setShowHelp(true)}
         onLogout={handleLogout}
       />
 
@@ -146,6 +158,7 @@ export function App() {
             escrowHeldIdr={escrowHeldIdr}
             orders={orders}
             myTrips={myTrips}
+            loading={studioLoading}
             onRefresh={refreshAuthedData}
             onRequireAuth={() => setShowAuth(true)}
             onNotify={notify}
@@ -165,6 +178,19 @@ export function App() {
               setActiveTab('studio');
             }
           }}
+        />
+      )}
+
+      {showHelp && (
+        <HelpGuideModal
+          initialTab={
+            activeTab === 'calculator'
+              ? 'customs'
+              : activeTab === 'studio'
+                ? 'jastiper'
+                : 'rekber'
+          }
+          onClose={() => setShowHelp(false)}
         />
       )}
 

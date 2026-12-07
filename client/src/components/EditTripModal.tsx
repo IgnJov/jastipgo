@@ -237,6 +237,11 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
                   value={returnDate}
                   onChange={(e) => setReturnDate(e.target.value)}
                 />
+                {closePoDate && returnDate && closePoDate > returnDate && (
+                  <span style={{ fontSize: '0.76rem', color: 'var(--status-crimson)', fontWeight: 600 }}>
+                    Close PO sebaiknya tidak melewati Tanggal Pulang.
+                  </span>
+                )}
               </div>
             )}
 
@@ -249,6 +254,11 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
                 value={estShipDate}
                 onChange={(e) => setEstShipDate(e.target.value)}
               />
+              {!isReadyIndo && returnDate && estShipDate && returnDate > estShipDate && (
+                <span style={{ fontSize: '0.76rem', color: 'var(--status-crimson)', fontWeight: 600 }}>
+                  Estimasi Kirim Lokal sebaiknya setelah Tanggal Pulang.
+                </span>
+              )}
             </div>
 
             {!isReadyIndo && (

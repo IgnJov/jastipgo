@@ -49,6 +49,7 @@ interface JastiperStudioPageProps {
   escrowHeldIdr: number;
   orders: Order[];
   myTrips: Trip[];
+  loading?: boolean;
   onRefresh: () => void;
   onRequireAuth: () => void;
   onNotify: (msg: string) => void;
@@ -85,6 +86,7 @@ export function JastiperStudioPage({
   escrowHeldIdr,
   orders,
   myTrips,
+  loading = false,
   onRefresh,
   onRequireAuth,
   onNotify,
@@ -506,7 +508,9 @@ export function JastiperStudioPage({
           <div className="wallet-stat-label" style={{ color: 'var(--ink-secondary)' }}>
             Listing Aktif Anda
           </div>
-          <div className="wallet-stat-val">{myTrips.length} Listing</div>
+          <div className="wallet-stat-val">
+            {loading && myTrips.length === 0 ? '— Listing' : `${myTrips.length} Listing`}
+          </div>
         </div>
       </div>
 
@@ -2077,6 +2081,11 @@ export function JastiperStudioPage({
                         value={returnDate}
                         onChange={(e) => setReturnDate(e.target.value)}
                       />
+                      {closePoDate && returnDate && closePoDate > returnDate && (
+                        <span style={{ fontSize: '0.76rem', color: 'var(--status-crimson)', fontWeight: 600 }}>
+                          Close PO sebaiknya tidak melewati Tanggal Pulang.
+                        </span>
+                      )}
                     </div>
                   </>
                 )}

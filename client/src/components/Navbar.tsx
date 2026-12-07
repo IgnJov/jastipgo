@@ -2,11 +2,11 @@ import {
   Briefcase,
   Calculator,
   Compass,
+  HelpCircle,
   LogOut,
   Package,
   Plane,
   ShoppingBag,
-  Sparkles,
 } from 'lucide-react';
 import type { User } from '../types';
 import { getInitials } from '../utils/format';
@@ -19,6 +19,7 @@ interface NavbarProps {
   user: User | null;
   pendingOrdersCount: number;
   onOpenAuth: () => void;
+  onOpenHelp: () => void;
   onLogout: () => void;
 }
 
@@ -28,6 +29,7 @@ export function Navbar({
   user,
   pendingOrdersCount,
   onOpenAuth,
+  onOpenHelp,
   onLogout,
 }: NavbarProps) {
   const navItems: { id: NavTab; label: string; mobileLabel: string; icon: typeof Compass; badge?: number }[] = [
@@ -88,6 +90,16 @@ export function Navbar({
           </nav>
 
           <div className="user-pill-area">
+            <button
+              type="button"
+              className="btn-nav-help"
+              onClick={onOpenHelp}
+              aria-label="Panduan JastipGo dan Rekber"
+              title="Panduan JastipGo & Rekber"
+            >
+              <HelpCircle size={16} />
+              <span className="btn-nav-help-label">Panduan</span>
+            </button>
             {user ? (
               <>
                 <button

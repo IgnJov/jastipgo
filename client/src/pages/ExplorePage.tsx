@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Package, Plane, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Package, Plane, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { api } from '../api/client';
 import type { Trip, User } from '../types';
 import { TripCard } from '../components/TripCard';
@@ -14,6 +14,7 @@ interface ExplorePageProps {
 }
 
 export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePageProps) {
+  const pillScrollerRef = useRef<HTMLDivElement>(null);
   const { categories: canonicalCategories, countries: lookupCountries } = useLookups();
   const COUNTRIES = ['all', ...lookupCountries.map((c) => c.name)];
   const CATEGORIES = ['all', ...canonicalCategories];
@@ -136,17 +137,35 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
           </button>
         </div>
 
-        <div className="pill-scroller" aria-label="Filter negara atau wilayah">
-          {COUNTRIES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={`country-pill ${country === c ? 'active' : ''}`}
-              onClick={() => setCountry(c)}
-            >
-              {c === 'all' ? 'Semua Wilayah' : c === 'Indonesia' ? 'Indonesia (Lokal)' : c}
-            </button>
-          ))}
+        <div className="pill-scroller-wrap">
+          <button
+            type="button"
+            className="pill-scroll-btn"
+            aria-label="Geser daftar wilayah ke kiri"
+            onClick={() => pillScrollerRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <div ref={pillScrollerRef} className="pill-scroller" aria-label="Filter negara atau wilayah">
+            {COUNTRIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`country-pill ${country === c ? 'active' : ''}`}
+                onClick={() => setCountry(c)}
+              >
+                {c === 'all' ? 'Semua Wilayah' : c === 'Indonesia' ? 'Indonesia (Lokal)' : c}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="pill-scroll-btn"
+            aria-label="Geser daftar wilayah ke kanan"
+            onClick={() => pillScrollerRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+          >
+            <ChevronRight size={16} />
+          </button>
         </div>
 
         <div className="search-input-wrap">
