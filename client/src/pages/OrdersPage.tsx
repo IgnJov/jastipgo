@@ -250,8 +250,8 @@ export function OrdersPage({
                     </p>
                   </div>
 
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', display: 'block' }}>
+                  <div className="order-card-total">
+                    <span className="order-card-total-label">
                       Total Tagihan
                     </span>
                     <span className="mono" style={{ fontSize: '1.22rem', fontWeight: 700 }}>

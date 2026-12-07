@@ -487,6 +487,7 @@ export function RequestsPage({
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
+                    style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
                     onClick={() => handleIkutTitip(req.id)}
                     title="Tandai bahwa Anda juga menginginkan barang ini"
                   >

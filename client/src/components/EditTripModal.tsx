@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Package, Plane, Save, X } from 'lucide-react';
 import { api } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
@@ -43,6 +43,14 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
   const [notes, setNotes] = useState(trip.notes);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -356,7 +364,7 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div className="modal-sticky-footer">
             <button type="button" className="btn btn-outline" onClick={onClose}>
               Batal
             </button>

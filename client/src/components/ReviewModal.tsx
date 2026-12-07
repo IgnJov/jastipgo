@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Star, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { Order } from '../types';
@@ -17,6 +17,14 @@ export function ReviewModal({ order, onClose, onSubmitted }: ReviewModalProps) {
   const [comment, setComment] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>

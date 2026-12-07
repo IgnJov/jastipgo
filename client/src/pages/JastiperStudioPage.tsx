@@ -797,7 +797,10 @@ export function JastiperStudioPage({
               (o) => o.status === 'PENDING_CONFIRMATION',
             ).length;
             const receiptSelectedCount = selectedOrders.filter(
-              (o) => o.status === 'PURCHASING' && !isOrderReadyToShip(o),
+              (o) =>
+                o.status === 'PURCHASING' &&
+                !isOrderReadyToShip(o) &&
+                !hasPendingStoreProposal(o),
             ).length;
 
             const tripMap = new Map<number, Trip>(myTrips.map((t) => [t.id, t]));
@@ -1244,6 +1247,19 @@ export function JastiperStudioPage({
 
                       {/* Mobile Stacked Rows: Per Pesanan */}
                       <div className="studio-mobile-rows">
+                        {pagedOrders.length > 0 && (
+                          <div className="studio-mobile-select-bar">
+                            <label className="studio-mobile-select-all">
+                              <input
+                                type="checkbox"
+                                checked={allPageSelected}
+                                onChange={(e) => togglePageSelection(e.target.checked)}
+                                aria-label="Pilih semua di halaman ini"
+                              />
+                              <span>Pilih semua di halaman ini ({pagedOrders.length})</span>
+                            </label>
+                          </div>
+                        )}
                         {pagedOrders.map((order) => {
                           const badge = getStudioStatusBadge(order);
                           const checked = selectedSet.has(order.id);
@@ -1638,7 +1654,7 @@ export function JastiperStudioPage({
                                     style={{ textAlign: 'right' }}
                                     onClick={(e) => e.stopPropagation()}
                                   >
-                                    {allPurchasingOrders.length > 0 ? (
+                                    {item.unboughtOrders.length > 0 ? (
                                       <button
                                         type="button"
                                         className="btn btn-primary btn-sm"
@@ -1655,6 +1671,15 @@ export function JastiperStudioPage({
                                           ? `+${item.lockedOrders.length} terkunci`
                                           : ''}
                                         )
+                                      </button>
+                                    ) : item.lockedOrders.length > 0 ? (
+                                      <button
+                                        type="button"
+                                        className="btn btn-outline btn-sm"
+                                        onClick={openDrawer}
+                                      >
+                                        <Lock size={14} />
+                                        Terkunci ({item.lockedOrders.length})
                                       </button>
                                     ) : (
                                       <button
@@ -2174,7 +2199,7 @@ export function JastiperStudioPage({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <div className="modal-sticky-footer" style={{ flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn btn-teal"

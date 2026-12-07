@@ -136,8 +136,6 @@ export function ExplorePage({ user, onRequireAuth, onOrderCreated }: ExplorePage
           </button>
         </div>
 
-        <span className="filter-divider" aria-hidden="true" />
-
         <div className="pill-scroller" aria-label="Filter negara atau wilayah">
           {COUNTRIES.map((c) => (
             <button

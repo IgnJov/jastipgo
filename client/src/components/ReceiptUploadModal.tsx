@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Receipt, Upload, X } from 'lucide-react';
 import { api } from '../api/client';
 import type { Order } from '../types';
@@ -43,6 +43,14 @@ export function ReceiptUploadModal({ order, onClose, onUploaded }: ReceiptUpload
   const [actualForeignPrice, setActualForeignPrice] = useState(String(order.foreignPrice));
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   const [error, setError] = useState('');
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {

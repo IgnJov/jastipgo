@@ -7,7 +7,7 @@
 
   --ink-primary: #14212B;
   --ink-secondary: #465664;
-  --ink-muted: #657482;
+  --ink-muted: #5A6977;
 
   /* Committed Brand Region: Deep Maritime Teal */
   --brand-teal: #0F4C5C;
@@ -15,9 +15,9 @@
   --brand-teal-soft: #E5F0F2;
   --brand-teal-border: #B5D2D8;
 
-  /* Primary Action: Vermilion Passport Stamp */
-  --accent-stamp: #D94E28;
-  --accent-stamp-hover: #BC3E1B;
+  /* Primary Action: Vermilion Passport Stamp (WCAG AA >= 4.5:1 on white) */
+  --accent-stamp: #C33F1B;
+  --accent-stamp-hover: #A93312;
   --accent-stamp-soft: #FDEEE9;
   --accent-gold: #E6A15C;
 

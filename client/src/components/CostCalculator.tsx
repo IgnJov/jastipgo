@@ -257,6 +257,21 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
         )}
       </div>
 
+      {!compact && estimate.customsApplicable && estimate.exceedsCustomsThreshold && (
+        <div className="customs-box warn" role="alert" style={{ marginTop: 14, marginBottom: 4 }}>
+          <div className="customs-box-title">
+            <AlertTriangle size={17} />
+            Melebihi Batas USD 500 (~USD {estimate.estimatedValueUsd.toFixed(0)})
+          </div>
+          <span>
+            Kelebihan USD {estimate.excessUsd.toFixed(0)} berpotensi terkena pajak penumpang (PMK
+            203/2017): Estimasi Bea Masuk 10% ({formatIDR(estimate.beaMasukIdr)}), PPN 11% (
+            {formatIDR(estimate.ppnIdr)}), PPh ({formatIDR(estimate.pphIdr)}) ={' '}
+            <strong className="mono">{formatIDR(estimate.estimatedCustomsIdr)}</strong>.
+          </span>
+        </div>
+      )}
+
       <div className="summary-rows">
         <div className="summary-row">
           <span>
@@ -310,18 +325,20 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
           </span>
         </div>
       ) : estimate.exceedsCustomsThreshold ? (
-        <div className="customs-box warn" role="alert">
-          <div className="customs-box-title">
-            <AlertTriangle size={17} />
-            Melebihi Batas USD 500 (~USD {estimate.estimatedValueUsd.toFixed(0)})
+        compact ? (
+          <div className="customs-box warn" role="alert">
+            <div className="customs-box-title">
+              <AlertTriangle size={17} />
+              Melebihi Batas USD 500 (~USD {estimate.estimatedValueUsd.toFixed(0)})
+            </div>
+            <span>
+              Kelebihan USD {estimate.excessUsd.toFixed(0)} berpotensi terkena pajak penumpang (PMK
+              203/2017): Estimasi Bea Masuk 10% ({formatIDR(estimate.beaMasukIdr)}), PPN 11% (
+              {formatIDR(estimate.ppnIdr)}), PPh ({formatIDR(estimate.pphIdr)}) ={' '}
+              <strong className="mono">{formatIDR(estimate.estimatedCustomsIdr)}</strong>.
+            </span>
           </div>
-          <span>
-            Kelebihan USD {estimate.excessUsd.toFixed(0)} berpotensi terkena pajak penumpang (PMK
-            203/2017): Estimasi Bea Masuk 10% ({formatIDR(estimate.beaMasukIdr)}), PPN 11% (
-            {formatIDR(estimate.ppnIdr)}), PPh ({formatIDR(estimate.pphIdr)}) ={' '}
-            <strong className="mono">{formatIDR(estimate.estimatedCustomsIdr)}</strong>.
-          </span>
-        </div>
+        ) : null
       ) : (
         <div className="customs-box safe">
           <div className="customs-box-title">
