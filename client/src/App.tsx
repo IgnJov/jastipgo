@@ -196,7 +196,7 @@ export function App() {
 
       {toast && (
         <div className="toast-banner" role="status" aria-live="polite">
-          <CheckCircle2 size={18} color="#4ADE80" />
+          <CheckCircle2 size={18} color="var(--status-emerald-border)" />
           <span>{toast}</span>
         </div>
       )}

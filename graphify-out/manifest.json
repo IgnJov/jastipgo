@@ -1,0 +1,356 @@
+{
+  ".github/workflows/ci.yml": {
+    "mtime": 1796557207.2265224,
+    "seen": 1796568863.201767,
+    "ast_hash": "905faaeb21ddb33d5292091e4538f7af",
+    "semantic_hash": "905faaeb21ddb33d5292091e4538f7af"
+  },
+  "api/index.ts": {
+    "mtime": 1796557198.065894,
+    "seen": 1796568863.2017763,
+    "ast_hash": "af675d83ebc4224908a07a6a79243137",
+    "semantic_hash": "af675d83ebc4224908a07a6a79243137"
+  },
+  "client/package.json": {
+    "mtime": 1796554174.6674,
+    "seen": 1796568863.2017806,
+    "ast_hash": "d59194ce3e37463386b82ba6ab85dc03",
+    "semantic_hash": "d59194ce3e37463386b82ba6ab85dc03"
+  },
+  "client/src/App.tsx": {
+    "mtime": 1796555253.85486,
+    "seen": 1796568863.2017832,
+    "ast_hash": "9d44f419f9e1bfbd65533a0c128ffce8",
+    "semantic_hash": "9d44f419f9e1bfbd65533a0c128ffce8"
+  },
+  "client/src/__tests__/CostCalculator.test.tsx": {
+    "mtime": 1796554684.424767,
+    "seen": 1796568863.2017856,
+    "ast_hash": "38f7526d3afcdf79d6775a93ea93fc76",
+    "semantic_hash": "38f7526d3afcdf79d6775a93ea93fc76"
+  },
+  "client/src/__tests__/OrderTimeline.test.tsx": {
+    "mtime": 1796554685.5088341,
+    "seen": 1796568863.2017877,
+    "ast_hash": "ec7ad6365037dda958847d064c7a4777",
+    "semantic_hash": "ec7ad6365037dda958847d064c7a4777"
+  },
+  "client/src/api/client.ts": {
+    "mtime": 1796554829.2576332,
+    "seen": 1796568863.20179,
+    "ast_hash": "74a5b23056bfac9088622c382b302e01",
+    "semantic_hash": "74a5b23056bfac9088622c382b302e01"
+  },
+  "client/src/components/AuthModal.tsx": {
+    "mtime": 1796555067.275883,
+    "seen": 1796568863.2017922,
+    "ast_hash": "34d1e247613ac53d2593a0d95e7ea338",
+    "semantic_hash": "34d1e247613ac53d2593a0d95e7ea338"
+  },
+  "client/src/components/CostCalculator.tsx": {
+    "mtime": 1796554868.3599985,
+    "seen": 1796568863.2017946,
+    "ast_hash": "3425d8768758e9cf1280d49e570e5a62",
+    "semantic_hash": "3425d8768758e9cf1280d49e570e5a62"
+  },
+  "client/src/components/EscrowCheckoutModal.tsx": {
+    "mtime": 1796555113.3226051,
+    "seen": 1796568863.2017965,
+    "ast_hash": "6b5abbf247e58a94b7718c90312c3cdd",
+    "semantic_hash": "6b5abbf247e58a94b7718c90312c3cdd"
+  },
+  "client/src/components/Navbar.tsx": {
+    "mtime": 1796555055.3031735,
+    "seen": 1796568863.201799,
+    "ast_hash": "fe8bb22500d768fc8b4608d7b6b6b575",
+    "semantic_hash": "fe8bb22500d768fc8b4608d7b6b6b575"
+  },
+  "client/src/components/OrderTimeline.tsx": {
+    "mtime": 1796554869.2160501,
+    "seen": 1796568863.2018013,
+    "ast_hash": "d094f6699a6d464ba5ef835868e8a3c3",
+    "semantic_hash": "d094f6699a6d464ba5ef835868e8a3c3"
+  },
+  "client/src/components/ReceiptUploadModal.tsx": {
+    "mtime": 1796555114.2506597,
+    "seen": 1796568863.2018034,
+    "ast_hash": "9313dad56e125689b8aadc944c8c0855",
+    "semantic_hash": "9313dad56e125689b8aadc944c8c0855"
+  },
+  "client/src/components/TripCard.tsx": {
+    "mtime": 1796555684.897853,
+    "seen": 1796568863.2018056,
+    "ast_hash": "1dcf8137d158aa4301a8a3e11ce8db64",
+    "semantic_hash": "1dcf8137d158aa4301a8a3e11ce8db64"
+  },
+  "client/src/components/TripDetailModal.tsx": {
+    "mtime": 1796555101.4899063,
+    "seen": 1796568863.2018075,
+    "ast_hash": "469895eeb49d590c72b7d969e589d788",
+    "semantic_hash": "469895eeb49d590c72b7d969e589d788"
+  },
+  "client/src/main.tsx": {
+    "mtime": 1796555254.8029156,
+    "seen": 1796568863.2018096,
+    "ast_hash": "e4a70a309c9e5375dc9bb3f8e5f686bb",
+    "semantic_hash": "e4a70a309c9e5375dc9bb3f8e5f686bb"
+  },
+  "client/src/pages/CalculatorPage.tsx": {
+    "mtime": 1796555199.7716918,
+    "seen": 1796568863.2018118,
+    "ast_hash": "f7072d359dfa5f458958396e401674a8",
+    "semantic_hash": "f7072d359dfa5f458958396e401674a8"
+  },
+  "client/src/pages/ExplorePage.tsx": {
+    "mtime": 1796555175.4542637,
+    "seen": 1796568863.2018135,
+    "ast_hash": "a3bb1bc6df53532407157cf4292bdffa",
+    "semantic_hash": "a3bb1bc6df53532407157cf4292bdffa"
+  },
+  "client/src/pages/JastiperStudioPage.tsx": {
+    "mtime": 1796555661.382881,
+    "seen": 1796568863.2018158,
+    "ast_hash": "0c2ce43a3effede59f8121393709707a",
+    "semantic_hash": "0c2ce43a3effede59f8121393709707a"
+  },
+  "client/src/pages/OrdersPage.tsx": {
+    "mtime": 1796555244.0222847,
+    "seen": 1796568863.2018178,
+    "ast_hash": "02c5b85ed119839d66a8568afa1eeafd",
+    "semantic_hash": "02c5b85ed119839d66a8568afa1eeafd"
+  },
+  "client/src/pages/RequestsPage.tsx": {
+    "mtime": 1796555180.2505455,
+    "seen": 1796568863.2018201,
+    "ast_hash": "49947edffad26ff147a92c994c7e22ff",
+    "semantic_hash": "49947edffad26ff147a92c994c7e22ff"
+  },
+  "client/src/styles/base.css": {
+    "mtime": 1796554797.4236994,
+    "seen": 1796568863.2018223,
+    "ast_hash": "6389acc89d95bb72f50ff2ceb6521828",
+    "semantic_hash": "6389acc89d95bb72f50ff2ceb6521828"
+  },
+  "client/src/styles/components.css": {
+    "mtime": 1796555660.4987679,
+    "seen": 1796568863.2018247,
+    "ast_hash": "6ef8d731d16e66b36c69b1593fed6a39",
+    "semantic_hash": "6ef8d731d16e66b36c69b1593fed6a39"
+  },
+  "client/src/styles/tokens.css": {
+    "mtime": 1796554693.109304,
+    "seen": 1796568863.2018266,
+    "ast_hash": "7da85588dec4efae76903480fcd4f221",
+    "semantic_hash": "7da85588dec4efae76903480fcd4f221"
+  },
+  "client/src/test-setup.ts": {
+    "mtime": 1796554190.8045332,
+    "seen": 1796568863.201829,
+    "ast_hash": "b6047cb48430aab17d0c9a3cec1e4bb5",
+    "semantic_hash": "b6047cb48430aab17d0c9a3cec1e4bb5"
+  },
+  "client/src/types.ts": {
+    "mtime": 1796554810.6125016,
+    "seen": 1796568863.201831,
+    "ast_hash": "7c52bfa68b7de11d34ecfff8c000bd3a",
+    "semantic_hash": "7c52bfa68b7de11d34ecfff8c000bd3a"
+  },
+  "client/src/utils/format.ts": {
+    "mtime": 1796554818.6009867,
+    "seen": 1796568863.2018332,
+    "ast_hash": "e8edc0acd7c189d680d72a20fe888efa",
+    "semantic_hash": "e8edc0acd7c189d680d72a20fe888efa"
+  },
+  "client/src/utils/pricing.ts": {
+    "mtime": 1796554828.3575788,
+    "seen": 1796568863.2018352,
+    "ast_hash": "eb73bd327eee9b5c6ce2d0113fbf79ae",
+    "semantic_hash": "eb73bd327eee9b5c6ce2d0113fbf79ae"
+  },
+  "client/tsconfig.json": {
+    "mtime": 1796554189.9564738,
+    "seen": 1796568863.2018373,
+    "ast_hash": "06fa347d1393ceaac872deaef3c9cdda",
+    "semantic_hash": "06fa347d1393ceaac872deaef3c9cdda"
+  },
+  "client/vite.config.ts": {
+    "mtime": 1796554189.9684746,
+    "seen": 1796568863.2018392,
+    "ast_hash": "19ebd53171a3e352750760f5ee188f1c",
+    "semantic_hash": "19ebd53171a3e352750760f5ee188f1c"
+  },
+  "package.json": {
+    "mtime": 1796557197.3578453,
+    "seen": 1796568863.201841,
+    "ast_hash": "1f9ecb755644ce8d6b63484f3c18e33e",
+    "semantic_hash": "1f9ecb755644ce8d6b63484f3c18e33e"
+  },
+  "server/package.json": {
+    "mtime": 1796556978.174628,
+    "seen": 1796568863.2018433,
+    "ast_hash": "a0f56faf3617425a906ae5a752e88353",
+    "semantic_hash": "a0f56faf3617425a906ae5a752e88353"
+  },
+  "server/src/app.ts": {
+    "mtime": 1796557166.4557207,
+    "seen": 1796568863.2018452,
+    "ast_hash": "04c9c672d797e714c2e4cd2e70db487b",
+    "semantic_hash": "04c9c672d797e714c2e4cd2e70db487b"
+  },
+  "server/src/db/connection.ts": {
+    "mtime": 1796557008.0727262,
+    "seen": 1796568863.2018473,
+    "ast_hash": "5541f19597bd60b4c2a365386e66f4fc",
+    "semantic_hash": "5541f19597bd60b4c2a365386e66f4fc"
+  },
+  "server/src/db/pool.ts": {
+    "mtime": 1796557047.9515126,
+    "seen": 1796568863.2018495,
+    "ast_hash": "fcca55967ef01d0f9ea3d8cbd7b60453",
+    "semantic_hash": "fcca55967ef01d0f9ea3d8cbd7b60453"
+  },
+  "server/src/db/schema.ts": {
+    "mtime": 1796557045.6353512,
+    "seen": 1796568863.2018511,
+    "ast_hash": "7b441f9d942dc514d0bb4088e1969d2a",
+    "semantic_hash": "7b441f9d942dc514d0bb4088e1969d2a"
+  },
+  "server/src/db/seed.ts": {
+    "mtime": 1796557046.923441,
+    "seen": 1796568863.2018533,
+    "ast_hash": "e4a0c8dc8a54ea2e2cf0a366d577e6fb",
+    "semantic_hash": "e4a0c8dc8a54ea2e2cf0a366d577e6fb"
+  },
+  "server/src/domain/orderStateMachine.ts": {
+    "mtime": 1796554314.9130409,
+    "seen": 1796568863.2018552,
+    "ast_hash": "aff86685115a2ba0927be13e2be7e2c1",
+    "semantic_hash": "aff86685115a2ba0927be13e2be7e2c1"
+  },
+  "server/src/domain/pricing.ts": {
+    "mtime": 1796554314.6410227,
+    "seen": 1796568863.2018573,
+    "ast_hash": "11d0061010828c427f75257a586fe25a",
+    "semantic_hash": "11d0061010828c427f75257a586fe25a"
+  },
+  "server/src/index.ts": {
+    "mtime": 1796557167.1397676,
+    "seen": 1796568863.201859,
+    "ast_hash": "99580023dd4287fa568b84b7af8a92a2",
+    "semantic_hash": "99580023dd4287fa568b84b7af8a92a2"
+  },
+  "server/src/middleware/auth.ts": {
+    "mtime": 1796557076.8575244,
+    "seen": 1796568863.2018611,
+    "ast_hash": "556bbb1a859016f809f4d5ec760d48b6",
+    "semantic_hash": "556bbb1a859016f809f4d5ec760d48b6"
+  },
+  "server/src/routes/auth.ts": {
+    "mtime": 1796557097.386949,
+    "seen": 1796568863.201863,
+    "ast_hash": "99a9dec1a052b17b53188ebc8d838aac",
+    "semantic_hash": "99a9dec1a052b17b53188ebc8d838aac"
+  },
+  "server/src/routes/calculator.ts": {
+    "mtime": 1796554547.196176,
+    "seen": 1796568863.2018652,
+    "ast_hash": "13c8a4a3e42bd128389df043e76b08a0",
+    "semantic_hash": "13c8a4a3e42bd128389df043e76b08a0"
+  },
+  "server/src/routes/orders.ts": {
+    "mtime": 1796557163.2434995,
+    "seen": 1796568863.2018688,
+    "ast_hash": "fc6247b8a21ffe0c7aacfedd3afbe2ad",
+    "semantic_hash": "fc6247b8a21ffe0c7aacfedd3afbe2ad"
+  },
+  "server/src/routes/requests.ts": {
+    "mtime": 1796557161.743396,
+    "seen": 1796568863.2018707,
+    "ast_hash": "ea14fb2fba68c56f46eeab38092c6b8f",
+    "semantic_hash": "ea14fb2fba68c56f46eeab38092c6b8f"
+  },
+  "server/src/routes/trips.ts": {
+    "mtime": 1796557122.2086678,
+    "seen": 1796568863.2018726,
+    "ast_hash": "3f2ef716b348dd97330ea544581bd6e3",
+    "semantic_hash": "3f2ef716b348dd97330ea544581bd6e3"
+  },
+  "server/tests/api.test.ts": {
+    "mtime": 1796557194.4896483,
+    "seen": 1796568863.2018747,
+    "ast_hash": "73c06b01c058e5f7e7ba07aefca2f52b",
+    "semantic_hash": "73c06b01c058e5f7e7ba07aefca2f52b"
+  },
+  "server/tests/orderStateMachine.test.ts": {
+    "mtime": 1796554235.759656,
+    "seen": 1796568863.2018766,
+    "ast_hash": "100c3ef9812e5519d12ff3fee595955b",
+    "semantic_hash": "100c3ef9812e5519d12ff3fee595955b"
+  },
+  "server/tests/pricing.test.ts": {
+    "mtime": 1796554235.5036383,
+    "seen": 1796568863.2018788,
+    "ast_hash": "c29eb67ede80e2d8fa9a20eba1d2be7f",
+    "semantic_hash": "c29eb67ede80e2d8fa9a20eba1d2be7f"
+  },
+  "server/tsconfig.json": {
+    "mtime": 1796554174.019354,
+    "seen": 1796568863.201881,
+    "ast_hash": "8089398ec3cffadfdffb79a86a99e808",
+    "semantic_hash": "8089398ec3cffadfdffb79a86a99e808"
+  },
+  "vercel.json": {
+    "mtime": 1796557199.057962,
+    "seen": 1796568863.2018826,
+    "ast_hash": "f7ccb17ea24d15953512b152155f4337",
+    "semantic_hash": "f7ccb17ea24d15953512b152155f4337"
+  },
+  "DESIGN.md": {
+    "mtime": 1796555787.678126,
+    "seen": 1796568863.2018847,
+    "ast_hash": "ec19ec9dd7079c5abeca86fadfac3bd7",
+    "semantic_hash": "ec19ec9dd7079c5abeca86fadfac3bd7"
+  },
+  "PRODUCT.md": {
+    "mtime": 1796554168.118938,
+    "seen": 1796568863.2018867,
+    "ast_hash": "352e26c251b371fe941f2c801eda9e5c",
+    "semantic_hash": "352e26c251b371fe941f2c801eda9e5c"
+  },
+  "README.md": {
+    "mtime": 1796557208.0865815,
+    "seen": 1796568863.2018886,
+    "ast_hash": "5c897ba110ee9b9f4f46180f0ea5bb85",
+    "semantic_hash": "5c897ba110ee9b9f4f46180f0ea5bb85"
+  },
+  "client/index.html": {
+    "mtime": 1796554693.1053038,
+    "seen": 1796568863.2018905,
+    "ast_hash": "32bcfb73e9c43449d35ec7f834b32b8b",
+    "semantic_hash": "32bcfb73e9c43449d35ec7f834b32b8b"
+  },
+  "client/public/images/bandung-bolen.jpg": {
+    "mtime": 1796554269.1963115,
+    "seen": 1796568863.2018986,
+    "ast_hash": "81479ca9b64f0927cc5b4edd7e5a0d8b",
+    "semantic_hash": "81479ca9b64f0927cc5b4edd7e5a0d8b"
+  },
+  "client/public/images/seoul-skincare.jpg": {
+    "mtime": 1796554269.1929612,
+    "seen": 1796568863.2019007,
+    "ast_hash": "e2e018f1d512e1134e399e0d6427dbf9",
+    "semantic_hash": "e2e018f1d512e1134e399e0d6427dbf9"
+  },
+  "client/public/images/singapore-popcorn.jpg": {
+    "mtime": 1796554269.199791,
+    "seen": 1796568863.2019029,
+    "ast_hash": "af0e12aa81e84a9acd8e90253cd76ff6",
+    "semantic_hash": "af0e12aa81e84a9acd8e90253cd76ff6"
+  },
+  "client/public/images/tokyo-matcha.jpg": {
+    "mtime": 1796554269.189307,
+    "seen": 1796568863.2019053,
+    "ast_hash": "476fb34961e9c4f5b3a733aea0d73253",
+    "semantic_hash": "476fb34961e9c4f5b3a733aea0d73253"
+  }
+}

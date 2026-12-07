@@ -141,7 +141,7 @@ export async function seedDatabase(db: Db): Promise<void> {
     '/images/singapore-popcorn.jpg',
   ]);
   await insertItem([sgTripId, 'Garrett Popcorn Chicago Mix (Medium Tin)', 'Snacks', 18, 0.8, 6, '/images/singapore-popcorn.jpg', 'Fresh dibuat di Jewel Changi sebelum penerbangan pulang.']);
-  await insertItem([sgTripId, 'Charles & Keith Gabine Saddle Bag', 'Fashion', 95, 0.9, 3, '/images/singapore-bag.svg', 'Koleksi terbaru ION Orchard lengkap dustbag.']);
+  await insertItem([sgTripId, 'Charles & Keith Gabine Saddle Bag', 'Fashion', 95, 0.9, 3, '', 'Koleksi terbaru ION Orchard lengkap dustbag.']);
 
   // 4. Bangkok PO Handcarry
   const bkkTripId = await insertTrip([

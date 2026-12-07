@@ -223,7 +223,7 @@ export function TripCard({ trip, onSelect }: TripCardProps) {
                 {trip.jastiperVerified && <BadgeCheck size={16} color="var(--brand-teal)" />}
               </div>
               <div className="jastiper-meta">
-                <Star size={13} fill="#D99B26" color="#D99B26" />
+                <Star size={13} fill="var(--accent-gold)" color="var(--accent-gold)" />
                 <span className="mono">{trip.jastiperRating.toFixed(1)}</span>
                 <span>· {trip.jastiperCompletedTrips} trip</span>
               </div>
