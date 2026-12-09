@@ -112,7 +112,11 @@ export function Navbar({
                   <span className="user-chip-text">
                     <span className="user-chip-name">{user.name}</span>
                     <span className="user-chip-role">
-                      {user.role === 'jastiper' ? 'Jastiper Verified' : 'Penitip (Client)'}
+                      {user.role === 'jastiper'
+                        ? 'Jastiper Verified'
+                        : user.isGuest
+                          ? 'Mode Tamu · Simpan Akun'
+                          : 'Penitip (Client)'}
                     </span>
                   </span>
                 </button>

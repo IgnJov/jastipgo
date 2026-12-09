@@ -17,6 +17,7 @@ export interface AuthUser {
   rating: number;
   completedTrips: number;
   walletBalanceIdr: number;
+  isGuest: boolean;
 }
 
 export interface AuthedRequest extends Request {
@@ -52,6 +53,7 @@ export function mapUserRow(row: Record<string, unknown>): AuthUser {
     rating: Number(row.rating ?? 4.9),
     completedTrips: Number(row.completed_trips ?? 0),
     walletBalanceIdr: Number(row.wallet_balance_idr ?? 0),
+    isGuest: Boolean(row.is_guest),
   };
 }
 

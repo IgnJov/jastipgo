@@ -27,6 +27,7 @@ export interface User {
   rating: number;
   completedTrips: number;
   walletBalanceIdr: number;
+  isGuest?: boolean;
 }
 
 export interface CatalogItem {

@@ -12,7 +12,7 @@ import {
   Star,
   Truck,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, setStoredToken } from '../api/client';
 import type { Order, User } from '../types';
 import { formatForeign, formatIDR } from '../utils/format';
 import { OrderTimeline } from '../components/OrderTimeline';
@@ -43,19 +43,47 @@ export function OrdersPage({
   const [disputeTarget, setDisputeTarget] = useState<Order | null>(null);
   const [reviewTarget, setReviewTarget] = useState<Order | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [guestStarting, setGuestStarting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pay' | 'active' | 'done'>('all');
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [expandedReceiptId, setExpandedReceiptId] = useState<number | null>(null);
+
+  const handleStartGuest = async () => {
+    setGuestStarting(true);
+    try {
+      const res = await api.guestLogin();
+      setStoredToken(res.token);
+      onNotify('Mode Tamu aktif! Anda dapat menitip & memantau pesanan tanpa login.');
+      onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setGuestStarting(false);
+    }
+  };
 
   if (!user) {
     return (
       <div className="empty-state">
         <ShieldCheck size={34} color="var(--brand-teal)" />
         <h1 style={{ fontSize: '1.4rem' }}>Lacak Pesanan &amp; Rekber Aman</h1>
-        <p>Masuk sebagai Penitip (contoh akun demo Siti Rahma) untuk melihat dan membayar pesanan Anda.</p>
-        <button type="button" className="btn btn-primary" onClick={onRequireAuth}>
-          Masuk Akun Penitip
-        </button>
+        <p>
+          Lanjutkan sebagai Tamu tanpa mendaftar untuk menitip &amp; memantau pesanan Anda, atau masuk
+          ke akun yang sudah terdaftar.
+        </p>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <button
+            type="button"
+            className="btn btn-teal"
+            disabled={guestStarting}
+            onClick={handleStartGuest}
+          >
+            {guestStarting ? 'Menyiapkan Sesi Tamu...' : 'Lanjutkan sebagai Tamu'}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onRequireAuth}>
+            Masuk Akun Penitip
+          </button>
+        </div>
       </div>
     );
   }
@@ -152,6 +180,29 @@ export function OrdersPage({
 
   return (
     <div>
+      {user.isGuest && (
+        <div
+          className="summary-box"
+          style={{
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+            borderColor: 'var(--brand-teal)',
+          }}
+        >
+          <span style={{ fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
+            <strong>Mode Tamu aktif ({user.name})</strong> — Simpan akun permanen agar riwayat
+            pesanan tetap aman di perangkat lain.
+          </span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onRequireAuth}>
+            Simpan Akun Permanen
+          </button>
+        </div>
+      )}
+
       <div className="page-header-row">
         <div>
           <h1 className="page-title">Pesanan Saya</h1>

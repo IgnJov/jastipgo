@@ -15,8 +15,10 @@ export async function initSchema(db: Db): Promise<void> {
       rating DOUBLE PRECISION NOT NULL DEFAULT 4.9,
       completed_trips INTEGER NOT NULL DEFAULT 0,
       wallet_balance_idr INTEGER NOT NULL DEFAULT 0,
+      is_guest INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS is_guest INTEGER NOT NULL DEFAULT 0`,
     `CREATE TABLE IF NOT EXISTS sessions (
       token TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

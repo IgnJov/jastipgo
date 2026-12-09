@@ -50,6 +50,24 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  guestLogin: (payload: { name?: string; city?: string; phone?: string } = {}) =>
+    apiFetch<{ token: string; user: User }>('/api/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  upgradeGuest: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    city: string;
+    phone?: string;
+  }) =>
+    apiFetch<{ user: User }>('/api/auth/upgrade-guest', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   logout: () => apiFetch<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
   me: () => apiFetch<{ user: User; escrowHeldIdr: number }>('/api/auth/me'),

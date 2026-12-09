@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   BadgeCheck,
   Heart,
@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, getStoredToken, setStoredToken } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { AddressRegionPicker } from '../components/AddressRegionPicker';
@@ -22,6 +22,7 @@ import { CURRENCY_META, formatDateID, formatForeign, formatIDR } from '../utils/
 interface RequestsPageProps {
   user: User | null;
   onRequireAuth: () => void;
+  onGuestCreated?: (user: User) => void;
   onOrderCreated: () => void;
   onNotify: (msg: string) => void;
 }
@@ -29,6 +30,7 @@ interface RequestsPageProps {
 export function RequestsPage({
   user,
   onRequireAuth,
+  onGuestCreated,
   onOrderCreated,
   onNotify,
 }: RequestsPageProps) {
@@ -47,6 +49,8 @@ export function RequestsPage({
   const [fetchError, setFetchError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [ikutBusyId, setIkutBusyId] = useState<number | null>(null);
+  const guestPromiseRef = useRef<Promise<void> | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [offerTarget, setOfferTarget] = useState<CustomRequest | null>(null);
   const [acceptTarget, setAcceptTarget] = useState<{
@@ -88,6 +92,7 @@ export function RequestsPage({
   const [offeredFeeIdr, setOfferedFeeIdr] = useState(65000);
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
+  const [guestName, setGuestName] = useState('');
 
   // Offer form
   const [quotedRateIdr, setQuotedRateIdr] = useState(110);
@@ -168,29 +173,53 @@ export function RequestsPage({
     };
   }, [modeFilter, countryFilter, debouncedSearch, statusFilter, offerFilter, sort, retryKey]);
 
-  const handleIkutTitip = async (requestId: number) => {
-    if (!user) {
-      onRequireAuth();
-      return;
+  const ensureGuestForClient = async (customName?: string) => {
+    if (getStoredToken()) return;
+    if (!guestPromiseRef.current) {
+      guestPromiseRef.current = api
+        .guestLogin({
+          name: customName?.trim() || undefined,
+        })
+        .then((res) => {
+          setStoredToken(res.token);
+          onGuestCreated?.(res.user);
+        })
+        .finally(() => {
+          guestPromiseRef.current = null;
+        });
     }
+    await guestPromiseRef.current;
+  };
+
+  const handleIkutTitip = async (requestId: number) => {
+    if (ikutBusyId === requestId) return;
+    setIkutBusyId(requestId);
     try {
+      if (!user) {
+        await ensureGuestForClient();
+      }
       const res = await api.ikutTitip(requestId);
       setRequests((prev) => prev.map((r) => (r.id === requestId ? res.request : r)));
       onNotify('Ditambahkan ke daftar minat Ikut Titip!');
     } catch (err) {
       onNotify((err as Error).message);
+    } finally {
+      setIkutBusyId(null);
     }
   };
 
   const handleCreateRequest = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) {
-      onRequireAuth();
+    if (user && user.role !== 'client') {
+      setFormError('Ganti ke akun Penitip (Client) untuk membuat permintaan barang.');
       return;
     }
     setFormError('');
     setSubmitting(true);
     try {
+      if (!user) {
+        await ensureGuestForClient(guestName);
+      }
       await api.createRequest({
         fulfillmentMode: reqMode,
         title,
@@ -204,6 +233,7 @@ export function RequestsPage({
       setShowCreate(false);
       setTitle('');
       setNotes('');
+      setGuestName('');
       onNotify('Permintaan Titip Barang berhasil dipublikasikan!');
       loadRequests();
     } catch (err) {
@@ -295,8 +325,7 @@ export function RequestsPage({
           type="button"
           className="btn btn-primary"
           onClick={() => {
-            if (!user) return onRequireAuth();
-            if (user.role !== 'client') {
+            if (user && user.role !== 'client') {
               return onNotify('Ganti ke akun Penitip (Client) untuk membuat permintaan barang.');
             }
             setShowCreate(true);
@@ -488,6 +517,7 @@ export function RequestsPage({
                     type="button"
                     className="btn btn-outline btn-sm"
                     style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+                    disabled={ikutBusyId === req.id}
                     onClick={() => handleIkutTitip(req.id)}
                     title="Tandai bahwa Anda juga menginginkan barang ini"
                   >
@@ -636,6 +666,17 @@ export function RequestsPage({
               </div>
 
               <div className="form-grid">
+                {!user && (
+                  <div className="field field-full">
+                    <label htmlFor="req-guest-name">Nama Pemesan (Opsional · Mode Tamu)</label>
+                    <input
+                      id="req-guest-name"
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="Kosongkan untuk tampil sebagai Tamu JastipGo"
+                    />
+                  </div>
+                )}
                 <div className="field field-full">
                   <label htmlFor="req-title">Nama Produk yang Dicari</label>
                   <input

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Briefcase, ShieldCheck, User as UserIcon, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Briefcase, ShieldCheck, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { api, setStoredToken } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from './SearchableSelect';
@@ -13,14 +13,31 @@ interface AuthModalProps {
 
 export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
   const { cities } = useLookups();
-  const [tab, setTab] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
+  const isGuestUser = Boolean(currentUser?.isGuest);
+  const syncedGuestKeyRef = useRef<string>('');
+  const [tab, setTab] = useState<'login' | 'register' | 'upgrade'>(
+    isGuestUser ? 'upgrade' : 'login',
+  );
+  const [name, setName] = useState(isGuestUser && currentUser ? currentUser.name : '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'client' | 'jastiper'>('client');
-  const [city, setCity] = useState('Jakarta Selatan');
+  const [city, setCity] = useState(
+    isGuestUser && currentUser?.city ? currentUser.city : 'Jakarta Selatan',
+  );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const key = currentUser ? `${currentUser.id}:${Boolean(currentUser.isGuest)}` : '';
+    if (key === syncedGuestKeyRef.current) return;
+    syncedGuestKeyRef.current = key;
+    if (currentUser?.isGuest) {
+      setTab('upgrade');
+      setName(currentUser.name || '');
+      if (currentUser.city) setCity(currentUser.city);
+    }
+  }, [currentUser]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -47,12 +64,32 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
     }
   };
 
+  const handleGuestStart = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.guestLogin({
+        name: name.trim() || undefined,
+        city,
+      });
+      setStoredToken(res.token);
+      onSuccess(res.user, 'Masuk dalam Mode Tamu! Anda dapat langsung menitip barang tanpa daftar.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      if (tab === 'login') {
+      if (tab === 'upgrade' && isGuestUser) {
+        const res = await api.upgradeGuest({ name, email, password, city });
+        onSuccess(res.user, 'Akun Tamu berhasil disimpan menjadi akun permanen!');
+      } else if (tab === 'login') {
         const res = await api.login({ email, password });
         setStoredToken(res.token);
         onSuccess(res.user, `Selamat datang kembali, ${res.user.name}!`);
@@ -82,16 +119,52 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
         <div className="modal-header">
           <div>
             <h2 id="auth-modal-title" style={{ fontSize: '1.35rem' }}>
-              {currentUser ? 'Ganti Akun JastipGo' : 'Masuk atau Daftar JastipGo'}
+              {isGuestUser
+                ? 'Simpan Akun Tamu atau Ganti Akun'
+                : currentUser
+                  ? 'Ganti Akun JastipGo'
+                  : 'Masuk atau Mulai sebagai Tamu'}
             </h2>
             <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', marginTop: 4 }}>
-              Coba langsung dengan akun demo Penitip atau Jastiper, atau buat akun baru.
+              {isGuestUser
+                ? 'Tambahkan email & kata sandi agar riwayat pesanan Anda tetap aman di perangkat lain.'
+                : 'Penitip (Client) bisa langsung pesan tanpa login lewat Mode Tamu, atau pilih akun demo.'}
             </p>
           </div>
           <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Tutup">
             <X size={18} />
           </button>
         </div>
+
+        {/* 1-Click Guest Entry for Unauthenticated Clients */}
+        {!currentUser && (
+          <button
+            type="button"
+            className="btn btn-teal"
+            style={{ width: '100%', justifyContent: 'center' }}
+            disabled={loading}
+            onClick={handleGuestStart}
+          >
+            <Sparkles size={16} />
+            Lanjut sebagai Tamu (Tanpa Daftar)
+          </button>
+        )}
+
+        {isGuestUser && tab !== 'upgrade' && (
+          <div
+            style={{
+              background: '#fef3c7',
+              border: '1px solid #f59e0b',
+              borderRadius: 10,
+              padding: '8px 12px',
+              fontSize: '0.82rem',
+              color: '#78350f',
+            }}
+          >
+            Anda masih memakai Mode Tamu. Jika pindah ke akun lain sebelum klik{' '}
+            <strong>Simpan Akun</strong>, riwayat pesanan Tamu ini tidak bisa diakses lagi.
+          </div>
+        )}
 
         {/* 1-Click Demo Account Switcher */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -132,6 +205,16 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
         </div>
 
         <div className="segmented-control" style={{ width: '100%' }}>
+          {isGuestUser && (
+            <button
+              type="button"
+              className={`segmented-btn ${tab === 'upgrade' ? 'active' : ''}`}
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => setTab('upgrade')}
+            >
+              Simpan Akun
+            </button>
+          )}
           <button
             type="button"
             className={`segmented-btn ${tab === 'login' ? 'active' : ''}`}
@@ -146,26 +229,28 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
             style={{ flex: 1, justifyContent: 'center' }}
             onClick={() => setTab('register')}
           >
-            Daftar Akun Baru
+            Daftar Baru
           </button>
         </div>
 
         {error && <div className="alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {tab === 'register' && (
+          {(tab === 'register' || tab === 'upgrade') && (
             <>
-              <div className="field">
-                <label htmlFor="auth-role">Peran Akun</label>
-                <select
-                  id="auth-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as 'client' | 'jastiper')}
-                >
-                  <option value="client">Penitip (Client) — Titip &amp; Beli Barang</option>
-                  <option value="jastiper">Jastiper — Buka PO Handcarry &amp; Ready Indo</option>
-                </select>
-              </div>
+              {tab === 'register' && (
+                <div className="field">
+                  <label htmlFor="auth-role">Peran Akun</label>
+                  <select
+                    id="auth-role"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as 'client' | 'jastiper')}
+                  >
+                    <option value="client">Penitip (Client) — Titip &amp; Beli Barang</option>
+                    <option value="jastiper">Jastiper — Buka PO Handcarry &amp; Ready Indo</option>
+                  </select>
+                </div>
+              )}
               <div className="form-grid">
                 <div className="field">
                   <label htmlFor="auth-name">Nama Lengkap</label>
@@ -221,9 +306,11 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
             <ShieldCheck size={17} />
             {loading
               ? 'Memproses...'
-              : tab === 'login'
-                ? 'Masuk dengan Email'
-                : 'Daftar & Mulai Pakai JastipGo'}
+              : tab === 'upgrade'
+                ? 'Simpan Akun Permanen'
+                : tab === 'login'
+                  ? 'Masuk dengan Email'
+                  : 'Daftar & Mulai Pakai JastipGo'}
           </button>
         </form>
       </div>

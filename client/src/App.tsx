@@ -90,6 +90,16 @@ export function App() {
   }, [refreshAuthedData]);
 
   const handleLogout = async () => {
+    if (
+      user?.isGuest &&
+      orders.some((o) => o.clientId === user.id) &&
+      typeof window !== 'undefined' &&
+      !window.confirm(
+        'Anda masih memakai Mode Tamu dan memiliki pesanan aktif. Keluar akan menghapus akses ke pesanan Tamu ini di browser ini. Lanjutkan keluar?',
+      )
+    ) {
+      return;
+    }
     try {
       await api.logout();
     } catch {
@@ -140,6 +150,9 @@ export function App() {
             onClearInitialTrip={clearDeepTrip}
             onNotify={notify}
             onRequireAuth={() => setShowAuth(true)}
+            onGuestCreated={(guestUser) => {
+              setUser(guestUser);
+            }}
             onOrderCreated={() => {
               clearDeepTrip();
               refreshAuthedData();
@@ -153,6 +166,10 @@ export function App() {
           <RequestsPage
             user={user}
             onRequireAuth={() => setShowAuth(true)}
+            onGuestCreated={(guestUser) => {
+              setUser(guestUser);
+              refreshAuthedData();
+            }}
             onOrderCreated={() => {
               refreshAuthedData();
               setActiveTab('orders');

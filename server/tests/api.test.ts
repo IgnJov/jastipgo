@@ -1336,6 +1336,173 @@ describe('JastipGo Full-Stack API Integration', () => {
       [id2, id3].sort(),
     );
   });
+
+  it('supports optional client sign-in via Guest Mode, placing orders/requests, blocking jastiper-only actions, and upgrading to permanent account', async () => {
+    const jastiper = await registerUser({
+      name: 'Budi Guest Host',
+      email: 'budi-guest-host@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Guest Friendly Tokyo',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta Selatan',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 112,
+        feeType: 'flat',
+        feeValue: 60000,
+        baggageTotalKg: 15,
+      });
+    expect(tripRes.status).toBe(201);
+    const tripId = tripRes.body.trip.id;
+
+    // 1. Provision Guest Client session without email/password
+    const guestRes = await request(app)
+      .post('/api/auth/guest')
+      .send({ name: 'Rani Tamu', city: 'Bandung', phone: '08123456789' });
+    expect(guestRes.status).toBe(201);
+    expect(guestRes.body.token).toBeTruthy();
+    expect(guestRes.body.user.role).toBe('client');
+    expect(guestRes.body.user.isGuest).toBe(true);
+    expect(guestRes.body.user.name).toBe('Rani Tamu');
+    const guestToken = guestRes.body.token;
+    const guestUserId = guestRes.body.user.id;
+
+    // Guest cannot access Jastiper-only routes
+    const forbiddenTrip = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ title: 'Blocked Guest Trip', destinationCountry: 'Jepang', destinationCity: 'Tokyo' });
+    expect(forbiddenTrip.status).toBe(403);
+
+    // 2. Guest can place an order directly
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        tripId,
+        itemTitle: 'Shiseido Fino Mask',
+        quantity: 1,
+        estWeightKg: 0.4,
+        foreignPrice: 1200,
+        shippingAddress: 'Bandung, Jawa Barat',
+      });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.order.id;
+
+    // Jastiper confirms, Guest pays DP 50%
+    await request(app)
+      .post(`/api/orders/${orderId}/confirm`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`);
+    const payRes = await request(app)
+      .post(`/api/orders/${orderId}/pay`)
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({ paymentMethod: 'QRIS', paymentPlan: 'dp_50' });
+    expect(payRes.status).toBe(200);
+    expect(payRes.body.order.escrowStatus).toBe('DP_HELD');
+
+    // 3. Guest can post a custom request
+    const reqRes = await request(app)
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        fulfillmentMode: 'po_handcarry',
+        title: 'Uji Matcha Gift Box',
+        targetCountry: 'Jepang',
+        currencyCode: 'JPY',
+        estForeignPrice: 3200,
+        offeredFeeIdr: 55000,
+      });
+    expect(reqRes.status).toBe(201);
+
+    // 3b. Reject unauthenticated upgrade (401) and reserved guest email domain (400)
+    const unauthUpgrade = await request(app)
+      .post('/api/auth/upgrade-guest')
+      .send({ name: 'X', email: 'x@test.id', password: 'password123', city: 'Bandung' });
+    expect(unauthUpgrade.status).toBe(401);
+
+    const reservedDomainUpgrade = await request(app)
+      .post('/api/auth/upgrade-guest')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        name: 'Rani Tamu',
+        email: 'spoof@guest.jastipgo.local',
+        password: 'password123',
+        city: 'Bandung',
+      });
+    expect(reservedDomainUpgrade.status).toBe(400);
+
+    // 4. Reject upgrade to existing email
+    const conflictUpgrade = await request(app)
+      .post('/api/auth/upgrade-guest')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        name: 'Rani Tamu',
+        email: 'budi-guest-host@test.id',
+        password: 'password123',
+        city: 'Bandung',
+      });
+    expect(conflictUpgrade.status).toBe(409);
+
+    // 5. Upgrade guest into permanent Client account, preserving session & order history
+    const upgradeRes = await request(app)
+      .post('/api/auth/upgrade-guest')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        name: 'Rani Permanen',
+        email: 'rani.permanen@test.id',
+        password: 'password123',
+        city: 'Bandung',
+      });
+    expect(upgradeRes.status).toBe(200);
+    expect(upgradeRes.body.user.id).toBe(guestUserId);
+    expect(upgradeRes.body.user.isGuest).toBe(false);
+    expect(upgradeRes.body.user.name).toBe('Rani Permanen');
+
+    // Calling upgrade-guest again as permanent account returns 400
+    const repeatUpgrade = await request(app)
+      .post('/api/auth/upgrade-guest')
+      .set('Authorization', `Bearer ${guestToken}`)
+      .send({
+        name: 'Rani Again',
+        email: 'rani2@test.id',
+        password: 'password123',
+        city: 'Bandung',
+      });
+    expect(repeatUpgrade.status).toBe(400);
+
+    // Existing token continues working immediately post-upgrade
+    const sameTokenOrders = await request(app)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${guestToken}`);
+    expect(sameTokenOrders.status).toBe(200);
+    expect(sameTokenOrders.body.orders.some((o: { id: number }) => o.id === orderId)).toBe(true);
+
+    const loginRes = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'rani.permanen@test.id', password: 'password123' });
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body.user.id).toBe(guestUserId);
+
+    const listOrdersRes = await request(app)
+      .get('/api/orders')
+      .set('Authorization', `Bearer ${loginRes.body.token}`);
+    expect(listOrdersRes.status).toBe(200);
+    expect(listOrdersRes.body.orders.some((o: { id: number }) => o.id === orderId)).toBe(true);
+  });
 });
+
 
 

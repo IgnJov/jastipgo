@@ -14,6 +14,7 @@ interface ExplorePageProps {
   onClearInitialTrip?: () => void;
   onNotify?: (msg: string) => void;
   onRequireAuth: () => void;
+  onGuestCreated?: (user: User) => void;
   onOrderCreated: () => void;
 }
 
@@ -23,6 +24,7 @@ export function ExplorePage({
   onClearInitialTrip,
   onNotify,
   onRequireAuth,
+  onGuestCreated,
   onOrderCreated,
 }: ExplorePageProps) {
   const pillScrollerRef = useRef<HTMLDivElement>(null);
@@ -339,6 +341,7 @@ export function ExplorePage({
             setSelectedTrip(null);
             onRequireAuth();
           }}
+          onGuestCreated={onGuestCreated}
           onOrderCreated={() => {
             setSelectedTrip(null);
             onOrderCreated();

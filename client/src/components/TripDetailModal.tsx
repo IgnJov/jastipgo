@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, getStoredToken, setStoredToken } from '../api/client';
 import type { CatalogItem, Trip, User } from '../types';
 import { formatDateID, formatFeeLabel, formatForeign, formatIDR } from '../utils/format';
 import { AddressRegionPicker } from './AddressRegionPicker';
@@ -20,6 +20,7 @@ interface TripDetailModalProps {
   onClose: () => void;
   onShare?: (trip: Trip) => void;
   onRequireAuth: () => void;
+  onGuestCreated?: (user: User) => void;
   onOrderCreated: () => void;
 }
 
@@ -29,6 +30,7 @@ export function TripDetailModal({
   onClose,
   onShare,
   onRequireAuth,
+  onGuestCreated,
   onOrderCreated,
 }: TripDetailModalProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
@@ -46,6 +48,8 @@ export function TripDetailModal({
   const [quantity, setQuantity] = useState(1);
   const [itemNotes, setItemNotes] = useState('');
   const [domesticShippingIdr, setDomesticShippingIdr] = useState(isReadyIndo ? 22000 : 25000);
+  const [guestName, setGuestName] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
   const [shippingAddress, setShippingAddress] = useState(
     user?.city ? `${user.city}, Indonesia` : '',
   );
@@ -98,12 +102,17 @@ export function TripDetailModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) {
-      onRequireAuth();
+    if (user && user.role !== 'client') {
+      setError('Anda sedang masuk sebagai Jastiper. Ganti ke akun Penitip (Client) untuk menitip barang.');
       return;
     }
-    if (user.role !== 'client') {
-      setError('Anda sedang masuk sebagai Jastiper. Ganti ke akun Penitip (Client) untuk menitip barang.');
+    const needsGuestProvision = !user && !getStoredToken();
+    if (needsGuestProvision && !guestName.trim()) {
+      setError('Mohon isi nama pemesan untuk checkout sebagai Tamu.');
+      return;
+    }
+    if (needsGuestProvision && !guestPhone.trim()) {
+      setError('Mohon isi No. WhatsApp / HP agar Jastiper & kurir dapat menghubungi Anda.');
       return;
     }
     if (!shippingAddress.trim()) {
@@ -113,11 +122,24 @@ export function TripDetailModal({
     setError('');
     setLoading(true);
     try {
+      if (needsGuestProvision) {
+        const parts = shippingAddress.split(',').map((s) => s.trim()).filter(Boolean);
+        const guestCity = parts.length >= 3 ? parts[parts.length - 2] : parts[0] || 'Jakarta';
+        const guestRes = await api.guestLogin({
+          name: guestName.trim(),
+          city: guestCity,
+          phone: guestPhone.trim(),
+        });
+        setStoredToken(guestRes.token);
+        onGuestCreated?.(guestRes.user);
+      }
       await api.createOrder({
         tripId: trip.id,
         catalogItemId: selectedCatalogId,
         itemTitle,
-        itemNotes,
+        itemNotes: !user && guestPhone.trim()
+          ? [itemNotes.trim(), `WA Pemesan: ${guestPhone.trim()}`].filter(Boolean).join(' · ')
+          : itemNotes,
         quantity,
         estWeightKg,
         foreignPrice,
@@ -351,6 +373,68 @@ export function TripDetailModal({
               />
             </div>
 
+            {!user && (
+              <>
+                <div
+                  className="field field-full"
+                  style={{
+                    background: 'var(--bg-paper)',
+                    border: '1px solid var(--border-soft)',
+                    borderRadius: 12,
+                    padding: '10px 12px',
+                    display: 'flex',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--brand-teal-deep)' }}>
+                    Mode Tamu aktif — bisa langsung titip tanpa wajib login.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-link"
+                    style={{
+                      background: 'none',
+                      border: 0,
+                      color: 'var(--brand-teal)',
+                      fontWeight: 700,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                      padding: 0,
+                      textDecoration: 'underline',
+                    }}
+                    onClick={onRequireAuth}
+                  >
+                    Sudah punya akun? Masuk
+                  </button>
+                </div>
+                <div className="field">
+                  <label htmlFor="guest-client-name">Nama Pemesan</label>
+                  <input
+                    id="guest-client-name"
+                    required
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    placeholder="Contoh: Rani Putri"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="guest-client-phone">No. WhatsApp / HP</label>
+                  <input
+                    id="guest-client-phone"
+                    type="tel"
+                    required
+                    value={guestPhone}
+                    onChange={(e) => setGuestPhone(e.target.value)}
+                    placeholder="Contoh: 08123456789"
+                  />
+                </div>
+              </>
+            )}
+
             <div className="field field-full">
               <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
                 Alamat Pengiriman di Indonesia
@@ -418,9 +502,7 @@ export function TripDetailModal({
               ? 'PO / Etalase Sudah Tutup'
               : loading
                 ? 'Mengirim Pesanan...'
-                : !user
-                  ? 'Masuk untuk Ajukan Titipan'
-                  : 'Ajukan Titipan (Dilindungi Rekber)'}
+                : 'Ajukan Titipan (Dilindungi Rekber)'}
           </button>
         </form>
       </div>
