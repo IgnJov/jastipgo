@@ -64,16 +64,36 @@ describe('ShareTripModal & QR Deep Linking', () => {
     vi.clearAllMocks();
   });
 
-  it('switches formats & themes in ShareTripModal and closes on Escape', () => {
+  it('switches formats, moods, stamp, and custom fields in ShareTripModal and closes on Escape', async () => {
     const onClose = vi.fn();
+    const { renderTripPosterToCanvas, buildSocialCaption } = await import('../utils/posterCanvas');
     render(<ShareTripModal trip={SAMPLE_TRIP} onClose={onClose} />);
 
-    expect(screen.getByText(/Bagikan Poster QR/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /Feed \(1:1\)/i }));
-    expect(screen.getByRole('button', { name: /Unduh PNG \(1080×1080\)/i })).toBeTruthy();
+    expect(screen.getByText(/Bagikan Poster Editorial QR/i)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Passport Stamp/i }));
-    expect(screen.getByRole('button', { name: /Passport Stamp/i }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /Terracotta Pop/i }));
+    expect(screen.getByRole('button', { name: /Terracotta Pop/i }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: /SLOT TERBATAS/i }));
+    fireEvent.change(screen.getByLabelText(/Handle Sosmed/i), { target: { value: '@budi.tokyo' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Feed \(1:1\)/i }));
+
+    expect(screen.getByRole('button', { name: /Unduh PNG \(1080×1080\)/i })).toBeTruthy();
+    await waitFor(() => {
+      expect(renderTripPosterToCanvas).toHaveBeenLastCalledWith(
+        expect.any(HTMLCanvasElement),
+        expect.objectContaining({
+          format: 'feed',
+          mood: 'terracotta',
+          stampText: 'SLOT TERBATAS',
+          socialHandle: '@budi.tokyo',
+        }),
+      );
+    });
+
+    const caption = buildSocialCaption(SAMPLE_TRIP, 'https://jastipgo.vercel.app/?trip=42', 'Slot terbatas!');
+    expect(caption).toContain('Snacks, Skincare & Beauty');
+    expect(caption).not.toContain('Matcha Uji Ceremonial 40g');
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
