@@ -37,6 +37,14 @@ export function InvoiceReceiptModal({ invoice, onClose }: InvoiceReceiptModalPro
     return () => window.clearTimeout(timer);
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const handleCopyAndTear = () => {
     const lines = [
       `JASTIPGO · REKBER RECEIPT`,

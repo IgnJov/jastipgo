@@ -69,7 +69,15 @@ export function EscrowCheckoutModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="escrow-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="escrow-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-sheet" style={{ maxWidth: 540 }}>
         <div className="modal-header">
           <div>

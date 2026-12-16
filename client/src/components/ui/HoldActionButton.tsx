@@ -73,6 +73,7 @@ export function HoldActionButton({
         }
       }}
       title="Tekan dan tahan untuk konfirmasi"
+      aria-description="Tekan dan tahan tombol selama 1 detik untuk konfirmasi"
     >
       <span className="hold-fill" style={{ width: `${progress}%` }} />
       <span className="hold-label">{holding ? holdingLabel : idleLabel}</span>

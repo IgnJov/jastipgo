@@ -61,7 +61,15 @@ export function DisputeModal({ order, onClose, onOpened }: DisputeModalProps) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dispute-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-sheet" style={{ maxWidth: 500 }}>
         <div className="modal-header">
           <div>

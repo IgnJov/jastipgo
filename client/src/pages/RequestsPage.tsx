@@ -692,7 +692,7 @@ export function RequestsPage({
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Contoh: Seiko 5 Sports Tokyo / Bakpia Kukus Jogja"
+                    placeholder="Contoh: Seiko 5 Sports / Bakpia Jogja"
                   />
                 </FormField>
 
@@ -837,53 +837,57 @@ export function RequestsPage({
               </button>
             </div>
             {formError && <div className="alert-error">{formError}</div>}
-            <form onSubmit={handleSubmitOffer} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={handleSubmitOffer} className="f-stack">
               <div className="form-grid">
                 {offerTarget.fulfillmentMode === 'po_handcarry' && (
-                  <div className="field">
-                    <label htmlFor="off-rate">Kurs Anda (Rp / {offerTarget.currencyCode})</label>
-                    <input
+                  <FormField
+                    label={`Kurs Anda (Rp / ${offerTarget.currencyCode})`}
+                    htmlFor="off-rate"
+                    required
+                  >
+                    <AffixInput
                       id="off-rate"
                       type="number"
                       required
                       min={1}
+                      className="mono"
+                      prefix="Rp"
                       value={quotedRateIdr}
                       onChange={(e) => setQuotedRateIdr(Number(e.target.value))}
                     />
-                  </div>
+                  </FormField>
                 )}
-                <div className="field">
-                  <label htmlFor="off-fee">Fee Jastiper (Rp)</label>
-                  <input
+                <FormField label="Fee Jastiper" htmlFor="off-fee" required>
+                  <AffixInput
                     id="off-fee"
                     type="number"
                     required
                     min={0}
+                    className="mono"
+                    prefix="Rp"
                     value={quotedFeeIdr}
                     onChange={(e) => setQuotedFeeIdr(Number(e.target.value))}
                   />
-                </div>
-                <div className="field">
-                  <label htmlFor="off-date">Est. Tiba / Kirim Lokal</label>
-                  <input
+                </FormField>
+                <FormField label="Est. Tiba / Kirim Lokal" htmlFor="off-date" required>
+                  <AffixInput
                     id="off-date"
                     type="date"
                     required
                     value={estReturnDate}
                     onChange={(e) => setEstReturnDate(e.target.value)}
                   />
-                </div>
+                </FormField>
               </div>
-              <div className="field">
-                <label htmlFor="off-msg">Pesan Penawaran</label>
-                <textarea
+              <FormField label="Pesan Penawaran" htmlFor="off-msg" required>
+                <StyledTextarea
                   id="off-msg"
                   required
                   value={offerMsg}
                   onChange={(e) => setOfferMsg(e.target.value)}
                   placeholder="Jelaskan jadwal belanja/kirim dan bukti struk yang disediakan."
                 />
-              </div>
+              </FormField>
               <button type="submit" className="btn btn-teal" disabled={submitting}>
                 <Send size={16} /> {submitting ? 'Mengirim...' : 'Kirim Penawaran'}
               </button>

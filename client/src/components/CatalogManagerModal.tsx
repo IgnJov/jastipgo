@@ -144,7 +144,23 @@ export function CatalogManagerModal({
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="catalog-modal-title">
-      <div className="modal-sheet">
+      <div className="modal-sheet" style={{ maxWidth: 'min(960px, 100%)' }}>
+        <style>{`
+          .catalog-manager-layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 18px;
+            align-items: start;
+          }
+          @media (min-width: 768px) {
+            .catalog-manager-layout {
+              grid-template-columns: minmax(280px, 0.95fr) minmax(360px, 1.15fr);
+            }
+            .catalog-manager-layout .catalog-manager-list {
+              max-height: 520px;
+            }
+          }
+        `}</style>
         <div className="modal-header">
           <div>
             <h2 id="catalog-modal-title" style={{ fontSize: '1.3rem' }}>
@@ -160,78 +176,80 @@ export function CatalogManagerModal({
           </button>
         </div>
 
-        {/* Existing Catalog Items */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <strong style={{ fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
-            Daftar Barang di Etalase ({trip.catalogItems.length})
-          </strong>
-          {trip.catalogItems.length === 0 ? (
-            <div className="empty-state" style={{ padding: '20px 16px' }}>
-              <strong>Etalase masih kosong</strong>
-              <span>Tambahkan produk pilihan Anda di form bawah agar Penitip bisa langsung klik pesan.</span>
-            </div>
-          ) : (
-            <div className="catalog-manager-list">
-              {trip.catalogItems.map((item) => (
-                <div
-                  key={item.id}
-                  className={`catalog-manager-row ${editingItemId === item.id ? 'editing' : ''}`}
-                >
-                  <div className="catalog-manager-info">
-                    {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.title} className="catalog-manager-thumb" />
-                    ) : (
-                      <div className="catalog-manager-thumb placeholder">Foto</div>
-                    )}
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.9rem' }}>{item.title}</strong>
-                        <span className="badge badge-ink">{item.category}</span>
-                        {item.stockQty <= 0 && <span className="badge badge-danger">Habis</span>}
-                      </div>
-                      <div className="mono" style={{ fontSize: '0.82rem', color: 'var(--brand-teal)', marginTop: 2 }}>
-                        {formatForeign(item.foreignPrice, trip.currencyCode)} · Stok {item.stockQty} · {item.estWeightKg} kg
-                      </div>
-                      {item.description && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: 2 }}>
-                          {item.description}
-                        </div>
+        <div className="catalog-manager-layout">
+          {/* Existing Catalog Items */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+            <strong style={{ fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
+              Daftar Barang di Etalase ({trip.catalogItems.length})
+            </strong>
+            {trip.catalogItems.length === 0 ? (
+              <div className="empty-state" style={{ padding: '20px 16px' }}>
+                <strong>Etalase masih kosong</strong>
+                <span>Tambahkan produk pilihan Anda di form samping agar Penitip bisa langsung klik pesan.</span>
+              </div>
+            ) : (
+              <div className="catalog-manager-list">
+                {trip.catalogItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`catalog-manager-row ${editingItemId === item.id ? 'editing' : ''}`}
+                  >
+                    <div className="catalog-manager-info">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt={item.title} className="catalog-manager-thumb" />
+                      ) : (
+                        <div className="catalog-manager-thumb placeholder">Foto</div>
                       )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: '0.9rem' }}>{item.title}</strong>
+                          <span className="badge badge-ink">{item.category}</span>
+                          {item.stockQty <= 0 && <span className="badge badge-danger">Habis</span>}
+                        </div>
+                        <div className="mono" style={{ fontSize: '0.82rem', color: 'var(--brand-teal)', marginTop: 2 }}>
+                          {formatForeign(item.foreignPrice, trip.currencyCode)} · Stok {item.stockQty} · {item.estWeightKg} kg
+                        </div>
+                        {item.description && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: 2 }}>
+                            {item.description}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="catalog-manager-actions">
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        onClick={() => startEditItem(item)}
+                        aria-label={`Edit ${item.title}`}
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        disabled={busyDeleteId === item.id}
+                        onClick={() => handleDeleteItem(item.id)}
+                        aria-label={`Hapus ${item.title}`}
+                      >
+                        <Trash2 size={14} /> Hapus
+                      </button>
                     </div>
                   </div>
-                  <div className="catalog-manager-actions">
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => startEditItem(item)}
-                      aria-label={`Edit ${item.title}`}
-                    >
-                      <Pencil size={14} /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      disabled={busyDeleteId === item.id}
-                      onClick={() => handleDeleteItem(item.id)}
-                      aria-label={`Hapus ${item.title}`}
-                    >
-                      <Trash2 size={14} /> Hapus
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-        {error && <div className="alert-error">{error}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+            {error && <div className="alert-error">{error}</div>}
 
-        {/* Add / Edit Item Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="summary-box"
-          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-        >
+            {/* Add / Edit Item Form */}
+            <form
+              onSubmit={handleSubmit}
+              className="summary-box"
+              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+            >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
             <strong style={{ fontSize: '0.94rem' }}>
               {editingItemId ? 'Edit Item Katalog' : 'Tambah Item Katalog Baru'}
@@ -389,7 +407,9 @@ export function CatalogManagerModal({
                   : 'Tambah ke Etalase'}
             </button>
           </div>
-        </form>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   );

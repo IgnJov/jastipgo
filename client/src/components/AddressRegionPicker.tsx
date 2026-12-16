@@ -114,7 +114,10 @@ export function AddressRegionPicker({
       role="group"
       aria-label="Alamat Pengiriman di Indonesia"
     >
-      <div className="address-region-grid">
+      <div
+        className="address-region-grid"
+        style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}
+      >
         <div className="field">
           <label htmlFor={`${idPrefix}-prov`}>Provinsi</label>
           <select

@@ -493,17 +493,18 @@ export function TripStorefrontView({
       </section>
 
       {/* Pop-Up Animated Invoice / Cart Sheet */}
-      <div
-        className={`cart-sheet-backdrop ${sheetOpen ? 'open' : ''}`}
-        onClick={() => setSheetOpen(false)}
-      />
-      <div className="cart-sheet-wrap">
-        <section
-          className={`cart-invoice-sheet ${sheetOpen ? 'open' : ''}`}
-          role="dialog"
-          aria-label="Rincian Keranjang dan Invoice PO"
-          aria-hidden={!sheetOpen}
-        >
+      {sheetOpen && (
+        <>
+          <div
+            className="cart-sheet-backdrop open"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div className="cart-sheet-wrap">
+            <section
+              className="cart-invoice-sheet open"
+              role="dialog"
+              aria-label="Rincian Keranjang dan Invoice PO"
+            >
           <div className="cart-sheet-head">
             <div>
               <h2>Rincian Keranjang &amp; Invoice PO</h2>
@@ -619,6 +620,8 @@ export function TripStorefrontView({
           </div>
         </section>
       </div>
+        </>
+      )}
 
       {/* Bottom Floating Cart / Invoice Bar */}
       <div className="floating-cart-bar-wrap">

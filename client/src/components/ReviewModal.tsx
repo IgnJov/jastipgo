@@ -52,7 +52,15 @@ export function ReviewModal({ order, onClose, onSubmitted }: ReviewModalProps) {
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="modal-sheet" style={{ maxWidth: 480 }}>
         <div className="modal-header">
           <div>

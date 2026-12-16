@@ -204,25 +204,52 @@
 
 @media (max-width: 860px) {
   .btn-nav-help {
-    padding: 0 10px;
-    width: 38px;
+    padding: 0;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
     justify-content: center;
+  }
+
+  .btn-logout-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .btn-nav-help-label {
     display: none;
   }
+
   .top-nav-inner {
-    padding: 0 16px;
+    padding: 0 12px;
     height: 56px;
+    gap: 8px;
+  }
+
+  .top-nav-inner > * {
+    min-width: 0;
+  }
+
+  .user-pill-area {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .user-chip-btn {
+    min-width: 0;
+    max-width: 100%;
   }
 
   .desktop-nav-links {
     display: none;
   }
 
+  .user-chip-text,
   .user-chip-name {
-    max-width: 104px;
+    max-width: 96px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -276,11 +303,17 @@
     background: var(--accent-stamp);
     color: #ffffff;
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: 0.7rem;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .user-chip-role {
+    display: none;
   }
 }
 
@@ -1137,6 +1170,7 @@
   font-size: 0.78rem;
   color: var(--ink-muted);
   display: block;
+  white-space: nowrap;
 }
 
 @media (max-width: 680px) {
@@ -1144,6 +1178,7 @@
     width: 100%;
     text-align: left;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
@@ -1247,7 +1282,14 @@
   }
 
   .order-actions-btns .btn {
-    flex: 1;
+    flex: 1 1 calc(50% - 5px);
+    min-width: 132px;
+  }
+
+  .order-actions-btns .btn-primary,
+  .order-actions-btns .btn-accent,
+  .order-actions-btns .hold-btn {
+    flex: 1 1 100%;
   }
 }
 
@@ -1387,6 +1429,20 @@
   }
 }
 
+@media (max-width: 640px) {
+  .modal-sticky-footer,
+  .modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-sticky-footer .btn,
+  .modal-footer .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 /* ==========================================================================
    Catalog Picker & Checkout Payment Options
    ========================================================================== */
@@ -1490,7 +1546,9 @@
   .toast-banner {
     left: 14px;
     right: 14px;
-    bottom: calc(var(--mobile-nav-height) + 12px);
+    top: 64px;
+    bottom: auto;
+    z-index: 120;
     max-width: none;
     justify-content: center;
   }
@@ -3974,8 +4032,61 @@
     bottom: 72px;
   }
 
+  .floating-cart-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .floating-bar-left {
+    flex: 1;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .floating-bar-left > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .floating-bar-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .floating-bar-title > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .floating-bar-chevron {
+    flex-shrink: 0;
+  }
+
+  .floating-bar-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .floating-bar-right {
+    gap: 8px;
+  }
+
   .cart-sheet-wrap {
-    bottom: 146px;
+    bottom: calc(var(--mobile-nav-height) + 86px);
+  }
+
+  .cart-invoice-sheet {
+    max-height: calc(100vh - 220px);
+  }
+}
+
+@media (max-width: 420px) {
+  .floating-bar-icon {
+    display: none;
   }
 }
 
@@ -4547,16 +4658,16 @@
 .passport-stamp {
   position: absolute;
   right: 16px;
-  bottom: 34px;
+  bottom: 52px;
   border: 2.5px solid var(--status-emerald);
   color: var(--status-emerald);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   padding: 4px 10px;
   border-radius: 6px;
   text-transform: uppercase;
-  background: rgba(251, 248, 240, 0.82);
+  background: rgba(251, 248, 240, 0.94);
   opacity: 0;
   transform: scale(2.1) rotate(-16deg);
   pointer-events: none;
@@ -4859,5 +4970,26 @@
   }
 }
 
+/* ==========================================================================
+   Mobile Touch Target Minimums (>= 44x44px)
+   ========================================================================== */
+@media (max-width: 860px) {
+  .filter-pill,
+  .btn-sm,
+  .segmented-btn,
+  .studio-view-tab,
+  .studio-mobile-filter-btn {
+    min-height: 44px;
+  }
 
-
+  .btn-nav-help,
+  .btn-logout-icon,
+  .pill-scroll-btn,
+  .store-mini-qty button {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

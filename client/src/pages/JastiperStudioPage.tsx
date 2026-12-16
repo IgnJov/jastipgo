@@ -1905,7 +1905,7 @@ export function JastiperStudioPage({
 
             {error && <div className="alert-error">{error}</div>}
 
-            <form onSubmit={handleCreateListing} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={handleCreateListing} className="f-stack">
               <div className="segmented-control" style={{ width: '100%' }}>
                 <button
                   type="button"
@@ -1935,129 +1935,175 @@ export function JastiperStudioPage({
                 </button>
               </div>
 
-              <div className="form-grid">
-                <div className="field field-full">
-                  <label htmlFor="trip-title-input">Judul PO / Etalase</label>
-                  <input
-                    id="trip-title-input"
-                    required
-                    value={tripTitle}
-                    onChange={(e) => setTripTitle(e.target.value)}
-                    placeholder={
-                      mode === 'ready_indo'
-                        ? 'Contoh: Ready Indo Bolen & Cokelat Bandung'
-                        : 'Contoh: PO Tokyo Ginza, Sneakers & Matcha Uji'
-                    }
-                  />
-                </div>
+              <FormSection title={mode === 'ready_indo' ? '1 · Etalase & Jadwal' : '1 · Rute & Jadwal'}>
+                <div className="form-grid">
+                  <div className="field field-full">
+                    <label htmlFor="trip-title-input">Judul PO / Etalase</label>
+                    <input
+                      id="trip-title-input"
+                      required
+                      value={tripTitle}
+                      onChange={(e) => setTripTitle(e.target.value)}
+                      placeholder={
+                        mode === 'ready_indo'
+                          ? 'Contoh: Ready Indo Bolen & Cokelat Bandung'
+                          : 'Contoh: PO Tokyo Ginza, Sneakers & Matcha Uji'
+                      }
+                    />
+                  </div>
 
-                <div className="field">
-                  <label htmlFor="trip-origin">
-                    {mode === 'ready_indo' ? 'Kota Pengiriman Lokal' : 'Kota Kepulangan (Indonesia)'}
-                  </label>
-                  <SearchableSelect
-                    id="trip-origin"
-                    required
-                    value={originCity}
-                    placeholder="Pilih atau ketik kota..."
-                    options={cities.map((c) => ({ value: c.name, label: c.name }))}
-                    onChange={(val) => setOriginCity(val)}
-                  />
-                </div>
+                  <div className="field">
+                    <label htmlFor="trip-origin">
+                      {mode === 'ready_indo' ? 'Kota Pengiriman Lokal' : 'Kota Kepulangan (Indonesia)'}
+                    </label>
+                    <SearchableSelect
+                      id="trip-origin"
+                      required
+                      value={originCity}
+                      placeholder="Pilih atau ketik kota..."
+                      options={cities.map((c) => ({ value: c.name, label: c.name }))}
+                      onChange={(val) => setOriginCity(val)}
+                    />
+                  </div>
 
-                {mode === 'po_handcarry' && (
-                  <>
-                    <div className="field">
-                      <label htmlFor="trip-hub">Bandara / Kode IATA (Auto-Fill)</label>
-                      <SearchableSelect<AirportHub>
-                        id="trip-hub"
-                        required
-                        value={airportHubQuery}
-                        placeholder="Ketik Tokyo, Seoul, NRT, ICN..."
-                        options={airports
-                          .filter((a) => a.country !== 'Indonesia')
-                          .map((a) => ({
-                            value: a.iata,
-                            label: `${a.city} (${a.iata}) — ${a.airportName}`,
-                            sublabel: `${a.country} · ${a.currencyCode}`,
+                  {mode === 'po_handcarry' && (
+                    <>
+                      <div className="field">
+                        <label htmlFor="trip-hub">Bandara / Kode IATA (Auto-Fill)</label>
+                        <SearchableSelect<AirportHub>
+                          id="trip-hub"
+                          required
+                          value={airportHubQuery}
+                          placeholder="Ketik Tokyo, Seoul, NRT, ICN..."
+                          options={airports
+                            .filter((a) => a.country !== 'Indonesia')
+                            .map((a) => ({
+                              value: a.iata,
+                              label: `${a.city} (${a.iata}) — ${a.airportName}`,
+                              sublabel: `${a.country} · ${a.currencyCode}`,
+                              data: a,
+                            }))}
+                          onChange={(val, opt) => {
+                            const upper = val.toUpperCase();
+                            setAirportHubQuery(upper);
+                            setAirportCode(upper);
+                            if (opt?.data) {
+                              const hub = opt.data;
+                              setDestinationCountry(hub.country);
+                              setDestinationCity(hub.city);
+                              setAirportCode(hub.iata);
+                              setCurrencyCode(hub.currencyCode);
+                              setExchangeRateIdr(
+                                liveRates[hub.currencyCode] ??
+                                  CURRENCY_META[hub.currencyCode].defaultRate,
+                              );
+                            }
+                          }}
+                        />
+                      </div>
+
+                      <div className="field">
+                        <label htmlFor="trip-country">Negara Tujuan</label>
+                        <SearchableSelect
+                          id="trip-country"
+                          required
+                          value={destinationCountry}
+                          placeholder="Pilih atau ketik negara..."
+                          options={countries.map((c) => ({
+                            value: c.name,
+                            label: c.name,
+                            sublabel: `${c.code} · ${c.currencyCode}`,
+                            data: c,
+                          }))}
+                          onChange={(val, opt) => {
+                            setDestinationCountry(val);
+                            const matched = opt?.data as { currencyCode?: CurrencyCode } | undefined;
+                            if (matched?.currencyCode) {
+                              const curr = matched.currencyCode;
+                              setCurrencyCode(curr);
+                              setExchangeRateIdr(liveRates[curr] ?? CURRENCY_META[curr].defaultRate);
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="trip-city">Kota Negara Tujuan</label>
+                        <SearchableSelect
+                          id="trip-city"
+                          required
+                          value={destinationCity}
+                          placeholder="Pilih atau ketik kota..."
+                          options={Array.from(
+                            new Map(
+                              airports
+                                .filter(
+                                  (a) =>
+                                    !destinationCountry ||
+                                    a.country.toLowerCase() === destinationCountry.toLowerCase(),
+                                )
+                                .map((a) => [a.city, a]),
+                            ).values(),
+                          ).map((a) => ({
+                            value: a.city,
+                            label: a.city,
+                            sublabel: `${a.iata} · ${a.country}`,
                             data: a,
                           }))}
-                        onChange={(val, opt) => {
-                          const upper = val.toUpperCase();
-                          setAirportHubQuery(upper);
-                          setAirportCode(upper);
-                          if (opt?.data) {
-                            const hub = opt.data;
-                            setDestinationCountry(hub.country);
-                            setDestinationCity(hub.city);
-                            setAirportCode(hub.iata);
-                            setCurrencyCode(hub.currencyCode);
-                            setExchangeRateIdr(
-                              liveRates[hub.currencyCode] ??
-                                CURRENCY_META[hub.currencyCode].defaultRate,
-                            );
-                          }
-                        }}
-                      />
-                    </div>
+                          onChange={(val, opt) => {
+                            setDestinationCity(val);
+                            const hub = opt?.data as AirportHub | undefined;
+                            if (hub) {
+                              setAirportCode(hub.iata);
+                              setAirportHubQuery(hub.iata);
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="trip-close">Tanggal Close PO</label>
+                        <input
+                          id="trip-close"
+                          type="date"
+                          required
+                          value={closePoDate}
+                          onChange={(e) => setClosePoDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label htmlFor="trip-return">Tanggal Pulang ke Indonesia</label>
+                        <input
+                          id="trip-return"
+                          type="date"
+                          required
+                          min={closePoDate}
+                          value={returnDate}
+                          onChange={(e) => setReturnDate(e.target.value)}
+                        />
+                        {closePoDate && returnDate && closePoDate > returnDate && (
+                          <span className="f-error-msg">
+                            Close PO sebaiknya tidak melewati Tanggal Pulang.
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  )}
 
-                    <div className="field">
-                      <label htmlFor="trip-country">Negara Tujuan</label>
-                      <SearchableSelect
-                        id="trip-country"
-                        required
-                        value={destinationCountry}
-                        placeholder="Pilih atau ketik negara..."
-                        options={countries.map((c) => ({
-                          value: c.name,
-                          label: c.name,
-                          sublabel: `${c.code} · ${c.currencyCode}`,
-                          data: c,
-                        }))}
-                        onChange={(val, opt) => {
-                          setDestinationCountry(val);
-                          const matched = opt?.data as { currencyCode?: CurrencyCode } | undefined;
-                          if (matched?.currencyCode) {
-                            const curr = matched.currencyCode;
-                            setCurrencyCode(curr);
-                            setExchangeRateIdr(liveRates[curr] ?? CURRENCY_META[curr].defaultRate);
-                          }
-                        }}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="trip-city">Kota Negara Tujuan</label>
-                      <SearchableSelect
-                        id="trip-city"
-                        required
-                        value={destinationCity}
-                        placeholder="Pilih atau ketik kota..."
-                        options={Array.from(
-                          new Map(
-                            airports
-                              .filter(
-                                (a) =>
-                                  !destinationCountry ||
-                                  a.country.toLowerCase() === destinationCountry.toLowerCase(),
-                              )
-                              .map((a) => [a.city, a]),
-                          ).values(),
-                        ).map((a) => ({
-                          value: a.city,
-                          label: a.city,
-                          sublabel: `${a.iata} · ${a.country}`,
-                          data: a,
-                        }))}
-                        onChange={(val, opt) => {
-                          setDestinationCity(val);
-                          const hub = opt?.data as AirportHub | undefined;
-                          if (hub) {
-                            setAirportCode(hub.iata);
-                            setAirportHubQuery(hub.iata);
-                          }
-                        }}
-                      />
-                    </div>
+                  <div className="field">
+                    <label htmlFor="trip-shipdate">Estimasi Mulai Kirim Lokal</label>
+                    <input
+                      id="trip-shipdate"
+                      type="date"
+                      required
+                      value={estShipDate}
+                      onChange={(e) => setEstShipDate(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </FormSection>
+
+              <FormSection title={mode === 'ready_indo' ? '2 · Fee & Kapasitas Stok' : '2 · Kurs, Fee & Kuota'}>
+                <div className="form-grid">
+                  {mode === 'po_handcarry' && (
                     <FormField
                       label={`Kurs Jastiper (Rp / 1 ${currencyCode})`}
                       htmlFor="trip-rate"
@@ -2075,218 +2121,185 @@ export function JastiperStudioPage({
                         onChange={(e) => setExchangeRateIdr(Number(e.target.value))}
                       />
                     </FormField>
-                    <div className="field">
-                      <label htmlFor="trip-close">Tanggal Close PO</label>
-                      <input
-                        id="trip-close"
-                        type="date"
-                        required
-                        value={closePoDate}
-                        onChange={(e) => setClosePoDate(e.target.value)}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="trip-return">Tanggal Pulang ke Indonesia</label>
-                      <input
-                        id="trip-return"
-                        type="date"
-                        required
-                        min={closePoDate}
-                        value={returnDate}
-                        onChange={(e) => setReturnDate(e.target.value)}
-                      />
-                      {closePoDate && returnDate && closePoDate > returnDate && (
-                        <span className="f-error-msg">
-                          Close PO sebaiknya tidak melewati Tanggal Pulang.
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
+                  )}
 
-                <FormField label="Skema Fee Jastiper" htmlFor="trip-feetype">
-                  <StyledSelect
-                    id="trip-feetype"
-                    value={feeType}
-                    onChange={(e) => setFeeType(e.target.value as FeeType)}
+                  <FormField label="Skema Fee Jastiper" htmlFor="trip-feetype">
+                    <StyledSelect
+                      id="trip-feetype"
+                      value={feeType}
+                      onChange={(e) => setFeeType(e.target.value as FeeType)}
+                    >
+                      <option value="flat">Flat per Item (Rp)</option>
+                      <option value="percent">Persentase (%)</option>
+                      {mode === 'po_handcarry' && <option value="per_kg">Per Kg Bagasi (Rp/kg)</option>}
+                    </StyledSelect>
+                  </FormField>
+
+                  <FormField
+                    label="Nilai Fee"
+                    htmlFor="trip-feeval"
+                    hint={mode === 'ready_indo' ? '0 untuk All-In' : undefined}
                   >
-                    <option value="flat">Flat per Item (Rp)</option>
-                    <option value="percent">Persentase (%)</option>
-                    {mode === 'po_handcarry' && <option value="per_kg">Per Kg Bagasi (Rp/kg)</option>}
-                  </StyledSelect>
-                </FormField>
+                    <AffixInput
+                      id="trip-feeval"
+                      type="number"
+                      min={0}
+                      className="mono"
+                      prefix={feeType !== 'percent' ? 'Rp' : undefined}
+                      suffix={feeType === 'percent' ? '%' : feeType === 'per_kg' ? '/kg' : undefined}
+                      value={feeValue}
+                      onChange={(e) => setFeeValue(Number(e.target.value))}
+                    />
+                    <PresetChips
+                      options={
+                        feeType === 'percent'
+                          ? [
+                              { label: '8%', value: 8 },
+                              { label: '10%', value: 10 },
+                              { label: '12%', value: 12 },
+                              { label: '15%', value: 15 },
+                            ]
+                          : [
+                              { label: 'Rp 35rb', value: 35000 },
+                              { label: 'Rp 50rb', value: 50000 },
+                              { label: 'Rp 65rb', value: 65000 },
+                              { label: 'Rp 100rb', value: 100000 },
+                            ]
+                      }
+                      activeValue={feeValue}
+                      onSelect={(v) => setFeeValue(v)}
+                    />
+                  </FormField>
 
-                <FormField
-                  label="Nilai Fee"
-                  htmlFor="trip-feeval"
-                  hint={mode === 'ready_indo' ? '0 untuk All-In' : undefined}
-                >
-                  <AffixInput
-                    id="trip-feeval"
-                    type="number"
-                    min={0}
-                    className="mono"
-                    prefix={feeType !== 'percent' ? 'Rp' : undefined}
-                    suffix={feeType === 'percent' ? '%' : feeType === 'per_kg' ? '/kg' : undefined}
-                    value={feeValue}
-                    onChange={(e) => setFeeValue(Number(e.target.value))}
-                  />
-                  <PresetChips
-                    options={
-                      feeType === 'percent'
-                        ? [
-                            { label: '8%', value: 8 },
-                            { label: '10%', value: 10 },
-                            { label: '12%', value: 12 },
-                            { label: '15%', value: 15 },
-                          ]
-                        : [
-                            { label: 'Rp 35rb', value: 35000 },
-                            { label: 'Rp 50rb', value: 50000 },
-                            { label: 'Rp 65rb', value: 65000 },
-                            { label: 'Rp 100rb', value: 100000 },
-                          ]
-                    }
-                    activeValue={feeValue}
-                    onSelect={(v) => setFeeValue(v)}
-                  />
-                </FormField>
-
-                <FormField
-                  label={mode === 'ready_indo' ? 'Kapasitas Stok' : 'Kuota Bagasi'}
-                  htmlFor="trip-kg"
-                  required
-                >
-                  <AffixInput
-                    id="trip-kg"
-                    type="number"
-                    min={1}
-                    className="mono"
-                    suffix="kg"
-                    value={baggageTotalKg}
-                    onChange={(e) => setBaggageTotalKg(Number(e.target.value))}
-                  />
-                  <PresetChips
-                    options={[
-                      { label: '10 kg', value: 10 },
-                      { label: '20 kg', value: 20 },
-                      { label: '30 kg', value: 30 },
-                      { label: '50 kg', value: 50 },
-                    ]}
-                    activeValue={baggageTotalKg}
-                    onSelect={(v) => setBaggageTotalKg(v)}
-                  />
-                </FormField>
-
-                <div className="field">
-                  <label htmlFor="trip-shipdate">Estimasi Mulai Kirim Lokal</label>
-                  <input
-                    id="trip-shipdate"
-                    type="date"
+                  <FormField
+                    label={mode === 'ready_indo' ? 'Kapasitas Stok' : 'Kuota Bagasi'}
+                    htmlFor="trip-kg"
                     required
-                    value={estShipDate}
-                    onChange={(e) => setEstShipDate(e.target.value)}
-                  />
-                </div>
-
-                <div className="field field-full">
-                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                    Kategori Barang Diterima
-                  </span>
-                  <MultiChipSelect
-                    options={canonicalCategories}
-                    value={acceptedCategories}
-                    onChange={setAcceptedCategories}
-                    ariaLabel="Kategori Barang Diterima"
-                  />
-                </div>
-
-                <div className="field field-full">
-                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                    Kurir Lokal yang Didukung
-                  </span>
-                  <MultiChipSelect
-                    options={canonicalCouriers}
-                    value={supportedCouriers}
-                    onChange={setSupportedCouriers}
-                    ariaLabel="Kurir Lokal Didukung"
-                  />
-                </div>
-
-                <div className="field field-full">
-                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                    Mode Pilihan Barang untuk Penitip
-                  </span>
-                  <div className="segmented-control" role="group" aria-label="Mode pilihan barang" style={{ width: '100%' }}>
-                    <button
-                      type="button"
-                      aria-pressed={allowCustomItems}
-                      className={`segmented-btn ${allowCustomItems ? 'active' : ''}`}
-                      style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={() => setAllowCustomItems(true)}
-                    >
-                      Terima Custom + Etalase
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={!allowCustomItems}
-                      className={`segmented-btn ${!allowCustomItems ? 'active' : ''}`}
-                      style={{ flex: 1, justifyContent: 'center' }}
-                      onClick={() => setAllowCustomItems(false)}
-                    >
-                      Hanya Produk Etalase
-                    </button>
-                  </div>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                    {allowCustomItems
-                      ? 'Penitip dapat memilih dari Etalase Anda atau mengetik barang custom sendiri.'
-                      : 'Penitip hanya dapat memesan produk yang Anda tambahkan di Etalase.'}
-                  </span>
-                </div>
-
-                <div className="field field-full">
-                  <label htmlFor="trip-item1">Produk Etalase Unggulan (Opsional)</label>
-                  <input
-                    id="trip-item1"
-                    value={firstItemTitle}
-                    onChange={(e) => setFirstItemTitle(e.target.value)}
-                    placeholder={
-                      mode === 'ready_indo'
-                        ? 'Contoh: Royce Nama Chocolate Ready Jakarta'
-                        : 'Contoh: Tokyo Banana Original 8pcs'
-                    }
-                  />
-                </div>
-
-                {firstItemTitle.trim() && (
-                  <div className="field">
-                    <label htmlFor="trip-item1-price">
-                      Harga Produk ({mode === 'ready_indo' ? 'IDR' : currencyCode})
-                    </label>
-                    <input
-                      id="trip-item1-price"
+                  >
+                    <AffixInput
+                      id="trip-kg"
                       type="number"
                       min={1}
-                      value={firstItemPrice}
-                      onChange={(e) => setFirstItemPrice(Number(e.target.value))}
+                      className="mono"
+                      suffix="kg"
+                      value={baggageTotalKg}
+                      onChange={(e) => setBaggageTotalKg(Number(e.target.value))}
+                    />
+                    <PresetChips
+                      options={[
+                        { label: '10 kg', value: 10 },
+                        { label: '20 kg', value: 20 },
+                        { label: '30 kg', value: 30 },
+                        { label: '50 kg', value: 50 },
+                      ]}
+                      activeValue={baggageTotalKg}
+                      onSelect={(v) => setBaggageTotalKg(v)}
+                    />
+                  </FormField>
+                </div>
+              </FormSection>
+
+              <FormSection title="3 · Kategori, Kurir &amp; Etalase">
+                <div className="form-grid">
+                  <div className="field field-full">
+                    <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Kategori Barang Diterima
+                    </span>
+                    <MultiChipSelect
+                      options={canonicalCategories}
+                      value={acceptedCategories}
+                      onChange={setAcceptedCategories}
+                      ariaLabel="Kategori Barang Diterima"
                     />
                   </div>
-                )}
 
-                <div className="field field-full">
-                  <label htmlFor="trip-notes">Catatan &amp; Rute Belanja / Pengiriman</label>
-                  <textarea
-                    id="trip-notes"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder={
-                      mode === 'ready_indo'
-                        ? 'Jelaskan kondisi barang ready stock & jam kirim kurir lokal.'
-                        : 'Cantumkan area belanja (Ginza, Myeongdong, Orchard) dan kebijakan struk.'
-                    }
-                  />
+                  <div className="field field-full">
+                    <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Kurir Lokal yang Didukung
+                    </span>
+                    <MultiChipSelect
+                      options={canonicalCouriers}
+                      value={supportedCouriers}
+                      onChange={setSupportedCouriers}
+                      ariaLabel="Kurir Lokal Didukung"
+                    />
+                  </div>
+
+                  <div className="field field-full">
+                    <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                      Mode Pilihan Barang untuk Penitip
+                    </span>
+                    <div className="segmented-control" role="group" aria-label="Mode pilihan barang" style={{ width: '100%' }}>
+                      <button
+                        type="button"
+                        aria-pressed={allowCustomItems}
+                        className={`segmented-btn ${allowCustomItems ? 'active' : ''}`}
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => setAllowCustomItems(true)}
+                      >
+                        Terima Custom + Etalase
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!allowCustomItems}
+                        className={`segmented-btn ${!allowCustomItems ? 'active' : ''}`}
+                        style={{ flex: 1, justifyContent: 'center' }}
+                        onClick={() => setAllowCustomItems(false)}
+                      >
+                        Hanya Produk Etalase
+                      </button>
+                    </div>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                      {allowCustomItems
+                        ? 'Penitip dapat memilih dari Etalase Anda atau mengetik barang custom sendiri.'
+                        : 'Penitip hanya dapat memesan produk yang Anda tambahkan di Etalase.'}
+                    </span>
+                  </div>
+
+                  <div className="field field-full">
+                    <label htmlFor="trip-item1">Produk Etalase Unggulan (Opsional)</label>
+                    <input
+                      id="trip-item1"
+                      value={firstItemTitle}
+                      onChange={(e) => setFirstItemTitle(e.target.value)}
+                      placeholder={
+                        mode === 'ready_indo'
+                          ? 'Contoh: Royce Nama Chocolate Ready Jakarta'
+                          : 'Contoh: Tokyo Banana Original 8pcs'
+                      }
+                    />
+                  </div>
+
+                  {firstItemTitle.trim() && (
+                    <div className="field">
+                      <label htmlFor="trip-item1-price">
+                        Harga Produk ({mode === 'ready_indo' ? 'IDR' : currencyCode})
+                      </label>
+                      <input
+                        id="trip-item1-price"
+                        type="number"
+                        min={1}
+                        value={firstItemPrice}
+                        onChange={(e) => setFirstItemPrice(Number(e.target.value))}
+                      />
+                    </div>
+                  )}
+
+                  <div className="field field-full">
+                    <label htmlFor="trip-notes">Catatan &amp; Rute Belanja / Pengiriman</label>
+                    <textarea
+                      id="trip-notes"
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder={
+                        mode === 'ready_indo'
+                          ? 'Jelaskan kondisi barang ready stock & jam kirim kurir lokal.'
+                          : 'Cantumkan area belanja (Ginza, Myeongdong, Orchard) dan kebijakan struk.'
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
+              </FormSection>
 
               <div className="modal-sticky-footer" style={{ flexWrap: 'wrap' }}>
                 <button

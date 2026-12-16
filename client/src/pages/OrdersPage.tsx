@@ -309,11 +309,11 @@ export function OrdersPage({
                     <span className="order-card-total-label">
                       Total Tagihan
                     </span>
-                    <span className="mono" style={{ fontSize: '1.22rem', fontWeight: 700 }}>
+                    <span className="mono" style={{ fontSize: '1.22rem', fontWeight: 700, whiteSpace: 'nowrap' }}>
                       {formatIDR(order.totalIdr)}
                     </span>
                     {order.remainingAmountIdr > 0 && order.status !== 'CANCELLED' && (
-                      <span className="mono" style={{ display: 'block', fontSize: '0.8rem', color: 'var(--status-amber)' }}>
+                      <span className="mono" style={{ display: 'block', fontSize: '0.8rem', color: 'var(--status-amber)', whiteSpace: 'nowrap' }}>
                         Sisa: {formatIDR(order.remainingAmountIdr)}
                       </span>
                     )}
@@ -392,14 +392,14 @@ export function OrdersPage({
                     </div>
                     <div>
                       <span className="metric-cell-label">No. Resi / Info Driver</span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                        <span className="mono" style={{ fontWeight: 700 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, flexWrap: 'wrap', minWidth: 0 }}>
+                        <span className="mono" style={{ fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>
                           {order.trackingNumber}
                         </span>
                         <button
                           type="button"
                           className="btn btn-outline btn-sm"
-                          style={{ minHeight: 34, padding: '4px 10px' }}
+                          style={{ padding: '4px 10px' }}
                           onClick={() => copyTracking(order.trackingNumber)}
                         >
                           <Copy size={12} /> Salin
