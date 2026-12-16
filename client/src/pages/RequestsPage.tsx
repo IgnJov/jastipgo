@@ -16,6 +16,15 @@ import { api, getStoredToken, setStoredToken } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { AddressRegionPicker } from '../components/AddressRegionPicker';
+import {
+  AffixInput,
+  FormField,
+  FormSection,
+  PresetChips,
+  StepperInput,
+  StyledSelect,
+  StyledTextarea,
+} from '../components/ui/FormPrimitives';
 import type { CountryLookup, CurrencyCode, CustomRequest, FulfillmentMode, User } from '../types';
 import { CURRENCY_META, formatDateID, formatForeign, formatIDR } from '../utils/format';
 
@@ -635,7 +644,7 @@ export function RequestsPage({
               </button>
             </div>
             {formError && <div className="alert-error">{formError}</div>}
-            <form onSubmit={handleCreateRequest} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <form onSubmit={handleCreateRequest} className="f-stack">
               <div className="segmented-control" style={{ width: '100%' }}>
                 <button
                   type="button"
@@ -665,30 +674,30 @@ export function RequestsPage({
                 </button>
               </div>
 
-              <div className="form-grid">
+              <FormSection title="1 · Detail Barang">
                 {!user && (
-                  <div className="field field-full">
-                    <label htmlFor="req-guest-name">Nama Pemesan (Opsional · Mode Tamu)</label>
-                    <input
+                  <FormField label="Nama Pemesan" htmlFor="req-guest-name" hint="Opsional · Mode Tamu">
+                    <AffixInput
                       id="req-guest-name"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
                       placeholder="Kosongkan untuk tampil sebagai Tamu JastipGo"
                     />
-                  </div>
+                  </FormField>
                 )}
-                <div className="field field-full">
-                  <label htmlFor="req-title">Nama Produk yang Dicari</label>
-                  <input
+
+                <FormField label="Nama Produk yang Dicari" htmlFor="req-title" required>
+                  <AffixInput
                     id="req-title"
                     required
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Contoh: Seiko 5 Sports Tokyo / Bakpia Kukus Jogja"
                   />
-                </div>
+                </FormField>
+
                 {reqMode === 'po_handcarry' && (
-                  <>
+                  <div className="form-grid">
                     <div className="field">
                       <label htmlFor="req-country">Negara Tujuan</label>
                       <SearchableSelect<CountryLookup>
@@ -710,9 +719,8 @@ export function RequestsPage({
                         }}
                       />
                     </div>
-                    <div className="field">
-                      <label htmlFor="req-curr">Mata Uang</label>
-                      <select
+                    <FormField label="Mata Uang" htmlFor="req-curr">
+                      <StyledSelect
                         id="req-curr"
                         value={currencyCode}
                         onChange={(e) => setCurrencyCode(e.target.value as CurrencyCode)}
@@ -723,53 +731,72 @@ export function RequestsPage({
                         <option value="THB">THB</option>
                         <option value="EUR">EUR</option>
                         <option value="USD">USD</option>
-                      </select>
-                    </div>
-                  </>
+                      </StyledSelect>
+                    </FormField>
+                  </div>
                 )}
-                <div className="field">
-                  <label htmlFor="req-price">
-                    Perkiraan Harga ({reqMode === 'ready_indo' ? 'IDR' : currencyCode})
-                  </label>
-                  <input
-                    id="req-price"
-                    type="number"
-                    required
-                    min={1}
-                    value={estForeignPrice}
-                    onChange={(e) => setEstForeignPrice(Number(e.target.value))}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="req-fee">Budget Fee Jastiper (Rp)</label>
-                  <input
-                    id="req-fee"
-                    type="number"
-                    min={0}
-                    value={offeredFeeIdr}
-                    onChange={(e) => setOfferedFeeIdr(Number(e.target.value))}
-                  />
-                </div>
-                <div className="field">
-                  <label htmlFor="req-qty">Jumlah</label>
-                  <input
-                    id="req-qty"
-                    type="number"
-                    min={1}
-                    value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                  />
-                </div>
-                <div className="field field-full">
-                  <label htmlFor="req-notes">Catatan Toko / Varian</label>
-                  <textarea
+
+                <FormField label="Catatan Toko / Varian" htmlFor="req-notes" hint="Opsional">
+                  <StyledTextarea
                     id="req-notes"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Cantumkan ukuran, warna, atau lokasi toko yang disarankan."
                   />
+                </FormField>
+              </FormSection>
+
+              <FormSection title="2 · Estimasi Harga, Fee &amp; Jumlah">
+                <div className="form-grid">
+                  <FormField
+                    label={`Perkiraan Harga (${reqMode === 'ready_indo' ? 'IDR' : currencyCode})`}
+                    htmlFor="req-price"
+                    required
+                  >
+                    <AffixInput
+                      id="req-price"
+                      type="number"
+                      required
+                      min={1}
+                      className="mono"
+                      prefix={reqMode === 'ready_indo' ? 'Rp' : currencyCode}
+                      value={estForeignPrice}
+                      onChange={(e) => setEstForeignPrice(Number(e.target.value))}
+                    />
+                  </FormField>
+                  <FormField label="Budget Fee Jastiper" htmlFor="req-fee">
+                    <AffixInput
+                      id="req-fee"
+                      type="number"
+                      min={0}
+                      className="mono"
+                      prefix="Rp"
+                      value={offeredFeeIdr}
+                      onChange={(e) => setOfferedFeeIdr(Number(e.target.value))}
+                    />
+                    <PresetChips
+                      options={[
+                        { label: 'Rp 50rb', value: 50000 },
+                        { label: 'Rp 75rb', value: 75000 },
+                        { label: 'Rp 100rb', value: 100000 },
+                      ]}
+                      activeValue={offeredFeeIdr}
+                      onSelect={(v) => setOfferedFeeIdr(v)}
+                    />
+                  </FormField>
                 </div>
-              </div>
+
+                <FormField label="Jumlah" required>
+                  <StepperInput
+                    ariaLabel="Jumlah barang"
+                    value={quantity}
+                    min={1}
+                    max={99}
+                    unit="pcs"
+                    onChange={setQuantity}
+                  />
+                </FormField>
+              </FormSection>
 
               <button type="submit" className="btn btn-primary" disabled={submitting}>
                 {submitting ? 'Mempublikasikan...' : 'Publikasikan Permintaan'}

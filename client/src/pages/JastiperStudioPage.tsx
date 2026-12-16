@@ -27,6 +27,7 @@ import { CURRENCY_META, formatDateID, formatFeeLabel, formatIDR, getInitials } f
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from '../components/SearchableSelect';
 import { MultiChipSelect } from '../components/MultiChipSelect';
+import { AffixInput, FormField, FormSection, PresetChips, StyledSelect } from '../components/ui/FormPrimitives';
 import {
   buildClientBundles,
   buildShoppingItems,
@@ -2057,24 +2058,23 @@ export function JastiperStudioPage({
                         }}
                       />
                     </div>
-                    <div className="field">
-                      <label htmlFor="trip-rate">
-                        Kurs Jastiper (Rp / 1 {currencyCode}){' '}
-                        {ratesSource === 'live' && (
-                          <span className="badge badge-teal" style={{ marginLeft: 4 }}>
-                            Kurs Live
-                          </span>
-                        )}
-                      </label>
-                      <input
+                    <FormField
+                      label={`Kurs Jastiper (Rp / 1 ${currencyCode})`}
+                      htmlFor="trip-rate"
+                      required
+                      hint={ratesSource === 'live' ? 'Kurs Live aktif' : undefined}
+                    >
+                      <AffixInput
                         id="trip-rate"
                         type="number"
                         required
                         min={1}
+                        className="mono"
+                        prefix="Rp"
                         value={exchangeRateIdr}
                         onChange={(e) => setExchangeRateIdr(Number(e.target.value))}
                       />
-                    </div>
+                    </FormField>
                     <div className="field">
                       <label htmlFor="trip-close">Tanggal Close PO</label>
                       <input
@@ -2096,7 +2096,7 @@ export function JastiperStudioPage({
                         onChange={(e) => setReturnDate(e.target.value)}
                       />
                       {closePoDate && returnDate && closePoDate > returnDate && (
-                        <span style={{ fontSize: '0.76rem', color: 'var(--status-crimson)', fontWeight: 600 }}>
+                        <span className="f-error-msg">
                           Close PO sebaiknya tidak melewati Tanggal Pulang.
                         </span>
                       )}
@@ -2104,9 +2104,8 @@ export function JastiperStudioPage({
                   </>
                 )}
 
-                <div className="field">
-                  <label htmlFor="trip-feetype">Skema Fee Jastiper</label>
-                  <select
+                <FormField label="Skema Fee Jastiper" htmlFor="trip-feetype">
+                  <StyledSelect
                     id="trip-feetype"
                     value={feeType}
                     onChange={(e) => setFeeType(e.target.value as FeeType)}
@@ -2114,34 +2113,70 @@ export function JastiperStudioPage({
                     <option value="flat">Flat per Item (Rp)</option>
                     <option value="percent">Persentase (%)</option>
                     {mode === 'po_handcarry' && <option value="per_kg">Per Kg Bagasi (Rp/kg)</option>}
-                  </select>
-                </div>
+                  </StyledSelect>
+                </FormField>
 
-                <div className="field">
-                  <label htmlFor="trip-feeval">
-                    Nilai Fee {mode === 'ready_indo' ? '(0 untuk All-In)' : ''}
-                  </label>
-                  <input
+                <FormField
+                  label="Nilai Fee"
+                  htmlFor="trip-feeval"
+                  hint={mode === 'ready_indo' ? '0 untuk All-In' : undefined}
+                >
+                  <AffixInput
                     id="trip-feeval"
                     type="number"
                     min={0}
+                    className="mono"
+                    prefix={feeType !== 'percent' ? 'Rp' : undefined}
+                    suffix={feeType === 'percent' ? '%' : feeType === 'per_kg' ? '/kg' : undefined}
                     value={feeValue}
                     onChange={(e) => setFeeValue(Number(e.target.value))}
                   />
-                </div>
+                  <PresetChips
+                    options={
+                      feeType === 'percent'
+                        ? [
+                            { label: '8%', value: 8 },
+                            { label: '10%', value: 10 },
+                            { label: '12%', value: 12 },
+                            { label: '15%', value: 15 },
+                          ]
+                        : [
+                            { label: 'Rp 35rb', value: 35000 },
+                            { label: 'Rp 50rb', value: 50000 },
+                            { label: 'Rp 65rb', value: 65000 },
+                            { label: 'Rp 100rb', value: 100000 },
+                          ]
+                    }
+                    activeValue={feeValue}
+                    onSelect={(v) => setFeeValue(v)}
+                  />
+                </FormField>
 
-                <div className="field">
-                  <label htmlFor="trip-kg">
-                    {mode === 'ready_indo' ? 'Kapasitas Stok (kg)' : 'Kuota Bagasi (kg)'}
-                  </label>
-                  <input
+                <FormField
+                  label={mode === 'ready_indo' ? 'Kapasitas Stok' : 'Kuota Bagasi'}
+                  htmlFor="trip-kg"
+                  required
+                >
+                  <AffixInput
                     id="trip-kg"
                     type="number"
                     min={1}
+                    className="mono"
+                    suffix="kg"
                     value={baggageTotalKg}
                     onChange={(e) => setBaggageTotalKg(Number(e.target.value))}
                   />
-                </div>
+                  <PresetChips
+                    options={[
+                      { label: '10 kg', value: 10 },
+                      { label: '20 kg', value: 20 },
+                      { label: '30 kg', value: 30 },
+                      { label: '50 kg', value: 50 },
+                    ]}
+                    activeValue={baggageTotalKg}
+                    onSelect={(v) => setBaggageTotalKg(v)}
+                  />
+                </FormField>
 
                 <div className="field">
                   <label htmlFor="trip-shipdate">Estimasi Mulai Kirim Lokal</label>
@@ -2375,32 +2410,33 @@ export function JastiperStudioPage({
 
             {error && <div className="alert-error">{error}</div>}
 
-            <form onSubmit={handleShipSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="field">
-                <label htmlFor="ship-courier">Pilih Kurir Lokal</label>
-                <select
-                  id="ship-courier"
-                  value={courier}
-                  onChange={(e) => setCourier(e.target.value)}
-                >
-                  {canonicalCouriers.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <form onSubmit={handleShipSubmit} className="f-stack">
+              <FormSection title="Detail Pengiriman Lokal">
+                <FormField label="Pilih Kurir Lokal" htmlFor="ship-courier" required>
+                  <StyledSelect
+                    id="ship-courier"
+                    value={courier}
+                    onChange={(e) => setCourier(e.target.value)}
+                  >
+                    {canonicalCouriers.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </StyledSelect>
+                </FormField>
 
-              <div className="field">
-                <label htmlFor="ship-resi">No. Resi / Kode Booking / Info Driver</label>
-                <input
-                  id="ship-resi"
-                  required
-                  value={trackingNumber}
-                  onChange={(e) => setTrackingNumber(e.target.value)}
-                  placeholder="Contoh: JP1234567890 atau GoSend #GK-4421"
-                />
-              </div>
+                <FormField label="No. Resi / Kode Booking / Info Driver" htmlFor="ship-resi" required>
+                  <AffixInput
+                    id="ship-resi"
+                    required
+                    className="mono"
+                    value={trackingNumber}
+                    onChange={(e) => setTrackingNumber(e.target.value)}
+                    placeholder="Contoh: JP1234567890 atau GoSend #GK-4421"
+                  />
+                </FormField>
+              </FormSection>
 
               <button type="submit" className="btn btn-primary" disabled={busyId !== null}>
                 <Truck size={17} />

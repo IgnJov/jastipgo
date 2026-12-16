@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Briefcase, ShieldCheck, Sparkles, User as UserIcon, X } from 'lucide-react';
+import { Briefcase, Eye, EyeOff, ShieldCheck, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { api, setStoredToken } from '../api/client';
 import { useLookups } from '../hooks/useLookups';
 import { SearchableSelect } from './SearchableSelect';
+import { AffixInput, ChoiceCardGroup, FormField } from './ui/FormPrimitives';
 import type { User } from '../types';
 
 interface AuthModalProps {
@@ -21,6 +22,7 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
   const [name, setName] = useState(isGuestUser && currentUser ? currentUser.name : '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<'client' | 'jastiper'>('client');
   const [city, setCity] = useState(
     isGuestUser && currentUser?.city ? currentUser.city : 'Jakarta Selatan',
@@ -235,33 +237,42 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
 
         {error && <div className="alert-error">{error}</div>}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form onSubmit={handleSubmit} className="f-stack">
           {(tab === 'register' || tab === 'upgrade') && (
             <>
               {tab === 'register' && (
-                <div className="field">
-                  <label htmlFor="auth-role">Peran Akun</label>
-                  <select
-                    id="auth-role"
+                <FormField label="Peran Akun" required>
+                  <ChoiceCardGroup
+                    ariaLabel="Peran Akun"
                     value={role}
-                    onChange={(e) => setRole(e.target.value as 'client' | 'jastiper')}
-                  >
-                    <option value="client">Penitip (Client) — Titip &amp; Beli Barang</option>
-                    <option value="jastiper">Jastiper — Buka PO Handcarry &amp; Ready Indo</option>
-                  </select>
-                </div>
+                    onChange={(next) => setRole(next)}
+                    options={[
+                      {
+                        value: 'client',
+                        title: 'Penitip (Client)',
+                        subtitle: 'Titip & beli barang',
+                        icon: <UserIcon size={14} color="var(--brand-teal)" />,
+                      },
+                      {
+                        value: 'jastiper',
+                        title: 'Jastiper',
+                        subtitle: 'Buka PO & Ready Indo',
+                        icon: <Briefcase size={14} color="var(--brand-teal)" />,
+                      },
+                    ]}
+                  />
+                </FormField>
               )}
               <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="auth-name">Nama Lengkap</label>
-                  <input
+                <FormField label="Nama Lengkap" htmlFor="auth-name" required>
+                  <AffixInput
                     id="auth-name"
                     required
                     placeholder="Contoh: Dina Pratama"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                   />
-                </div>
+                </FormField>
                 <div className="field">
                   <label htmlFor="auth-city">Kota Domisili</label>
                   <SearchableSelect
@@ -277,9 +288,8 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
             </>
           )}
 
-          <div className="field">
-            <label htmlFor="auth-email">Email</label>
-            <input
+          <FormField label="Email" htmlFor="auth-email" required>
+            <AffixInput
               id="auth-email"
               type="email"
               required
@@ -287,20 +297,37 @@ export function AuthModal({ currentUser, onClose, onSuccess }: AuthModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-          </div>
+          </FormField>
 
-          <div className="field">
-            <label htmlFor="auth-password">Kata Sandi</label>
-            <input
+          <FormField label="Kata Sandi" htmlFor="auth-password" required hint="Min. 6 karakter">
+            <AffixInput
               id="auth-password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               minLength={6}
               placeholder="Minimal 6 karakter"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              suffix={
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Sembunyikan sandi' : 'Lihat sandi'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  style={{
+                    border: 0,
+                    background: 'transparent',
+                    color: 'var(--ink-secondary)',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    padding: 0,
+                  }}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+              }
             />
-          </div>
+          </FormField>
 
           <button type="submit" className="btn btn-primary" disabled={loading}>
             <ShieldCheck size={17} />

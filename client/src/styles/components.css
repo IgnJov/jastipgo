@@ -1006,10 +1006,25 @@
   min-height: 42px;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
+  border: 1.5px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--ink-primary);
   font-size: 0.94rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field input:hover,
+.field select:hover,
+.field textarea:hover {
+  border-color: var(--ink-muted);
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: none;
+  border-color: var(--brand-teal);
+  box-shadow: 0 0 0 3px rgba(15, 76, 92, 0.12);
 }
 
 .field textarea {
@@ -3972,3 +3987,382 @@
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Tactile Form System (.f-*) — Unified Primitives
+   ========================================================================== */
+.f-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.f-section {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.f-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.f-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.f-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.f-label {
+  font-size: 0.83rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.f-req {
+  color: var(--accent-stamp);
+  margin-left: 2px;
+}
+
+.f-hint {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.f-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  overflow: hidden;
+}
+
+.f-input-wrap:hover {
+  border-color: var(--ink-muted);
+}
+
+.f-input-wrap:focus-within {
+  border-color: var(--brand-teal);
+  box-shadow: 0 0 0 3px rgba(15, 76, 92, 0.12);
+}
+
+.f-input-wrap.invalid {
+  border-color: var(--accent-stamp);
+  box-shadow: 0 0 0 3px rgba(200, 85, 61, 0.1);
+}
+
+.f-affix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  background: #f3efe8;
+  color: var(--ink-secondary);
+  font-size: 0.82rem;
+  font-weight: 700;
+  border-right: 1px solid var(--border-hairline);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.f-affix.suffix {
+  border-right: none;
+  border-left: 1px solid var(--border-hairline);
+}
+
+.f-input,
+.f-select,
+.f-textarea {
+  width: 100%;
+  border: none;
+  outline: none;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  background: transparent;
+  min-height: 42px;
+}
+
+.f-textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.f-input::placeholder,
+.f-textarea::placeholder {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.f-select-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.f-select-wrap:hover {
+  border-color: var(--ink-muted);
+}
+
+.f-select-wrap:focus-within {
+  border-color: var(--brand-teal);
+  box-shadow: 0 0 0 3px rgba(15, 76, 92, 0.12);
+}
+
+.f-select {
+  appearance: none;
+  padding-right: 34px;
+  cursor: pointer;
+}
+
+.f-select-chevron {
+  position: absolute;
+  right: 11px;
+  pointer-events: none;
+  color: var(--ink-secondary);
+}
+
+.f-error-msg {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-stamp);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Choice Cards (for fixed small finite options, NOT dynamic lists like couriers) */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choice-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 520px) {
+  .choice-grid,
+  .choice-grid.cols-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.choice-card {
+  text-align: left;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choice-card:hover {
+  border-color: var(--brand-teal);
+}
+
+.choice-card.selected {
+  border-color: var(--brand-teal);
+  background: var(--brand-teal-soft);
+  box-shadow: 0 0 0 2px rgba(15, 76, 92, 0.12);
+}
+
+.choice-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.choice-sub {
+  font-size: 0.75rem;
+  color: var(--ink-secondary);
+}
+
+/* Preset Chips */
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.preset-chip {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.preset-chip:hover {
+  border-color: var(--brand-teal);
+  color: var(--brand-teal);
+}
+
+.preset-chip.active {
+  background: var(--brand-teal);
+  border-color: var(--brand-teal);
+  color: #ffffff;
+}
+
+/* Tactile Stepper */
+.f-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  overflow: hidden;
+  height: 42px;
+}
+
+.f-stepper button {
+  width: 38px;
+  height: 100%;
+  border: none;
+  background: var(--bg-paper);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--brand-teal);
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.f-stepper button:hover:not(:disabled) {
+  background: var(--brand-teal-soft);
+}
+
+.f-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.f-stepper-val {
+  min-width: 56px;
+  padding: 0 8px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--ink-primary);
+}
+
+/* 1-Tap Autofill Smart Banner */
+.smart-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--status-emerald-soft);
+  border: 1px solid rgba(31, 122, 84, 0.28);
+  color: var(--status-emerald);
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-wrap: wrap;
+}
+
+.smart-banner-btn {
+  border: none;
+  background: var(--status-emerald);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.smart-banner-btn:hover {
+  opacity: 0.92;
+}
+
+/* Interactive Star Rating & Upload Dropzone */
+.star-rating-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.star-btn {
+  border: 1.5px solid var(--border-hairline);
+  background: var(--bg-surface);
+  border-radius: var(--radius-sm);
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ink-muted);
+  transition: all 0.14s ease;
+}
+
+.star-btn.active {
+  border-color: #d97706;
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.upload-dropzone {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-paper);
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.upload-dropzone:hover {
+  border-color: var(--brand-teal);
+  background: var(--brand-teal-soft);
+}
+

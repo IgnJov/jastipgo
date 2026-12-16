@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Star, X } from 'lucide-react';
 import { api } from '../api/client';
+import { FormField, StyledTextarea } from './ui/FormPrimitives';
 import type { Order } from '../types';
 
 interface ReviewModalProps {
@@ -69,56 +70,47 @@ export function ReviewModal({ order, onClose, onSubmitted }: ReviewModalProps) {
 
         {error && <div className="alert-error">{error}</div>}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-              Rating Pengalaman Titip
-            </span>
-            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <form onSubmit={handleSubmit} className="f-stack">
+          <FormField label="Rating Pengalaman Titip" required>
+            <div className="star-rating-row">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
                   key={star}
                   type="button"
                   onClick={() => setRating(star)}
                   aria-label={`${star} bintang`}
-                  className={`btn btn-sm ${rating >= star ? 'btn-teal' : 'btn-outline'}`}
+                  className={`star-btn${rating >= star ? ' active' : ''}`}
                 >
-                  <Star size={15} fill={rating >= star ? 'currentColor' : 'none'} />
-                  {star}
+                  <Star size={18} fill={rating >= star ? 'currentColor' : 'none'} />
                 </button>
               ))}
             </div>
-          </div>
+          </FormField>
 
-          <div>
-            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-              Kelebihan Jastiper
-            </span>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+          <FormField label="Kelebihan Jastiper" hint="Pilih yang sesuai">
+            <div className="preset-row">
               {REVIEW_TAGS.map((tag) => (
                 <button
                   key={tag}
                   type="button"
-                  className={`preset-photo-btn ${selectedTags.includes(tag) ? 'active' : ''}`}
-                  style={{ padding: '6px 10px' }}
+                  className={`preset-chip${selectedTags.includes(tag) ? ' active' : ''}`}
                   onClick={() => toggleTag(tag)}
                 >
                   {tag}
                 </button>
               ))}
             </div>
-          </div>
+          </FormField>
 
-          <div className="field">
-            <label htmlFor="review-comment">Ulasan Singkat</label>
-            <textarea
+          <FormField label="Ulasan Singkat" htmlFor="review-comment" hint="Opsional">
+            <StyledTextarea
               id="review-comment"
               rows={3}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="Ceritakan keaslian barang, kecepatan kirim, dan transparansi struk."
             />
-          </div>
+          </FormField>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" className="btn btn-outline" onClick={onClose}>

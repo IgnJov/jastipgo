@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, ShieldAlert, X } from 'lucide-react';
 import { api } from '../api/client';
+import { FormField, StyledSelect, StyledTextarea } from './ui/FormPrimitives';
 import type { DisputeCategory, Order } from '../types';
 
 interface DisputeModalProps {
@@ -78,10 +79,9 @@ export function DisputeModal({ order, onClose, onOpened }: DisputeModalProps) {
 
         {error && <div className="alert-error">{error}</div>}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="field">
-            <label htmlFor="dispute-category">Kategori Kendala</label>
-            <select
+        <form onSubmit={handleSubmit} className="f-stack">
+          <FormField label="Kategori Kendala" htmlFor="dispute-category" required>
+            <StyledSelect
               id="dispute-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as DisputeCategory)}
@@ -91,12 +91,11 @@ export function DisputeModal({ order, onClose, onOpened }: DisputeModalProps) {
               <option value="COUNTERFEIT">Indikasi Barang Tidak Ori / KW</option>
               <option value="NOT_RECEIVED">Paket Belum Diterima / Hilang</option>
               <option value="OTHER">Kendala Lainnya</option>
-            </select>
-          </div>
+            </StyledSelect>
+          </FormField>
 
-          <div className="field">
-            <label htmlFor="dispute-desc">Jelaskan Detail Masalah</label>
-            <textarea
+          <FormField label="Jelaskan Detail Masalah" htmlFor="dispute-desc" required>
+            <StyledTextarea
               id="dispute-desc"
               rows={3}
               required
@@ -104,30 +103,31 @@ export function DisputeModal({ order, onClose, onOpened }: DisputeModalProps) {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ceritakan kondisi paket saat unboxing dan solusi yang diharapkan (refund/tukar)."
             />
-          </div>
+          </FormField>
 
-          <div className="field">
-            <label htmlFor="dispute-photo">Foto Bukti Unboxing (Opsional, maks 1 MB)</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <label className="btn btn-outline btn-sm" style={{ cursor: 'pointer' }}>
-                <ImagePlus size={14} /> Upload Foto Unboxing
-                <input
-                  id="dispute-photo"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={handlePhotoUpload}
-                  style={{ display: 'none' }}
-                />
-              </label>
-              {evidenceImageUrl && (
-                <img
-                  src={evidenceImageUrl}
-                  alt="Bukti unboxing"
-                  style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover' }}
-                />
-              )}
-            </div>
-          </div>
+          <FormField label="Foto Bukti Unboxing" htmlFor="dispute-photo" hint="Opsional · maks 1 MB">
+            <label className="upload-dropzone" htmlFor="dispute-photo">
+              <ImagePlus size={20} color="var(--brand-teal)" />
+              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                {evidenceImageUrl ? 'Ganti Foto Bukti Unboxing' : 'Tap untuk Upload Foto Unboxing'}
+              </span>
+              <span className="f-hint">PNG, JPG, atau WebP</span>
+              <input
+                id="dispute-photo"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoUpload}
+                style={{ display: 'none' }}
+              />
+            </label>
+            {evidenceImageUrl && (
+              <img
+                src={evidenceImageUrl}
+                alt="Bukti unboxing"
+                style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', marginTop: 6 }}
+              />
+            )}
+          </FormField>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
             <button type="button" className="btn btn-outline" onClick={onClose}>

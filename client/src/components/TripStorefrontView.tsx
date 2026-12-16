@@ -14,11 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from '../api/client';
+import { useRememberedContact } from '../hooks/useRememberedContact';
 import { useTripCart } from '../hooks/useTripCart';
 import type { Trip, User } from '../types';
 import { formatDateID, formatFeeLabel, formatForeign, formatIDR, getInitials } from '../utils/format';
 import { computeLocalEstimate } from '../utils/pricing';
 import { AddressRegionPicker } from './AddressRegionPicker';
+import { AffixInput, FormField, FormSection, PresetChips, StyledSelect } from './ui/FormPrimitives';
 
 interface TripStorefrontViewProps {
   trip: Trip;
@@ -66,6 +68,7 @@ export function TripStorefrontView({
   const [customNotes, setCustomNotes] = useState<string>('');
 
   // Checkout Modal
+  const { savedContact, saveContact } = useRememberedContact();
   const [showCheckout, setShowCheckout] = useState<boolean>(false);
   const [domesticShippingIdr, setDomesticShippingIdr] = useState<number>(isReadyIndo ? 22000 : 25000);
   const [guestName, setGuestName] = useState<string>('');
@@ -212,6 +215,11 @@ export function TripStorefrontView({
         })),
       });
 
+      saveContact({
+        name: guestName.trim() || user?.name || '',
+        phone: guestPhone.trim(),
+        shippingAddress: shippingAddress.trim(),
+      });
       clearCart();
       setShowCheckout(false);
       setSheetOpen(false);
@@ -664,53 +672,70 @@ export function TripStorefrontView({
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleAddCustomSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="field">
-                <label htmlFor="custom-item-title">Nama Barang Custom</label>
-                <input
-                  id="custom-item-title"
+            <form onSubmit={handleAddCustomSubmit} className="f-stack">
+              <FormSection title="Detail Barang Custom">
+                <FormField label="Nama Barang Custom" htmlFor="custom-item-title" required>
+                  <AffixInput
+                    id="custom-item-title"
+                    required
+                    value={customTitle}
+                    onChange={(e) => setCustomTitle(e.target.value)}
+                    placeholder="Contoh: Porter Yoshida Tanker Pouch"
+                  />
+                </FormField>
+
+                <FormField
+                  label={`Perkiraan Harga (${isReadyIndo ? 'IDR' : trip.currencyCode})`}
+                  htmlFor="custom-item-price"
                   required
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  placeholder="Contoh: Porter Yoshida Tanker Pouch"
-                />
-              </div>
-              <div className="form-grid">
-                <div className="field">
-                  <label htmlFor="custom-item-price">
-                    Perkiraan Harga ({isReadyIndo ? 'IDR' : trip.currencyCode})
-                  </label>
-                  <input
+                >
+                  <AffixInput
                     id="custom-item-price"
                     type="number"
                     min={1}
                     required
+                    className="mono"
+                    prefix={isReadyIndo ? 'Rp' : trip.currencyCode}
+                    suffix={!isReadyIndo && customPrice > 0 ? `≈ ${formatIDR(customPrice * trip.exchangeRateIdr)}` : undefined}
                     value={customPrice}
                     onChange={(e) => setCustomPrice(Number(e.target.value))}
                   />
-                </div>
-                <div className="field">
-                  <label htmlFor="custom-item-weight">Perkiraan Berat (kg)</label>
-                  <input
+                </FormField>
+
+                <FormField label="Perkiraan Berat" htmlFor="custom-item-weight" required>
+                  <AffixInput
                     id="custom-item-weight"
                     type="number"
                     step="0.1"
                     min={0.1}
                     required
+                    className="mono"
+                    suffix="kg"
                     value={customWeight}
                     onChange={(e) => setCustomWeight(Number(e.target.value))}
                   />
-                </div>
-              </div>
-              <div className="field">
-                <label htmlFor="custom-item-notes">Catatan Varian / Toko</label>
-                <input
-                  id="custom-item-notes"
-                  value={customNotes}
-                  onChange={(e) => setCustomNotes(e.target.value)}
-                  placeholder="Contoh: Warna hitam, toko di Shibuya"
-                />
-              </div>
+                  <PresetChips
+                    options={[
+                      { label: '0.25 kg', value: 0.25 },
+                      { label: '0.5 kg', value: 0.5 },
+                      { label: '1 kg', value: 1 },
+                      { label: '2 kg', value: 2 },
+                    ]}
+                    activeValue={customWeight}
+                    onSelect={(v) => setCustomWeight(v)}
+                  />
+                </FormField>
+
+                <FormField label="Catatan Varian / Toko" htmlFor="custom-item-notes" hint="Opsional">
+                  <AffixInput
+                    id="custom-item-notes"
+                    value={customNotes}
+                    onChange={(e) => setCustomNotes(e.target.value)}
+                    placeholder="Contoh: Warna hitam, toko di Shibuya"
+                  />
+                </FormField>
+              </FormSection>
+
               <button type="submit" className="btn btn-teal">
                 Tambahkan ke Keranjang PO
               </button>
@@ -745,70 +770,96 @@ export function TripStorefrontView({
 
             {error && <div className="alert-error">{error}</div>}
 
-            <form onSubmit={handleCheckoutSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="field">
-                <label htmlFor="batch-courier">Pilihan Kurir Lokal (1× untuk semua item)</label>
-                <select
-                  id="batch-courier"
-                  value={domesticShippingIdr}
-                  onChange={(e) => setDomesticShippingIdr(Number(e.target.value))}
-                >
-                  <option value={18000}>JNE / J&amp;T Reguler — Rp 18.000</option>
-                  <option value={22000}>Paxel Same-Day — Rp 22.000</option>
-                  <option value={25000}>GoSend / GrabExpress — Rp 25.000</option>
-                  <option value={0}>Antar Manual / COD — Rp 0</option>
-                </select>
-              </div>
+            <form onSubmit={handleCheckoutSubmit} className="f-stack">
+              {savedContact && (savedContact.shippingAddress || (!user && savedContact.name)) && (
+                <div className="smart-banner">
+                  <span>Data pengiriman terakhir tersimpan</span>
+                  <button
+                    type="button"
+                    className="smart-banner-btn"
+                    onClick={() => {
+                      if (!user && savedContact.name) setGuestName(savedContact.name);
+                      if (!user && savedContact.phone) setGuestPhone(savedContact.phone);
+                      if (savedContact.shippingAddress) setShippingAddress(savedContact.shippingAddress);
+                    }}
+                  >
+                    Isi Otomatis
+                  </button>
+                </div>
+              )}
+
+              <FormSection title="1 · Kurir Pengiriman Lokal" badge="1× Ongkir Gabungan">
+                <FormField label="Pilihan Kurir Lokal" htmlFor="batch-courier" required>
+                  <StyledSelect
+                    id="batch-courier"
+                    value={domesticShippingIdr}
+                    onChange={(e) => setDomesticShippingIdr(Number(e.target.value))}
+                  >
+                    <option value={18000}>JNE / J&amp;T Reguler — Rp 18.000</option>
+                    <option value={22000}>Paxel Same-Day — Rp 22.000</option>
+                    <option value={25000}>GoSend / GrabExpress — Rp 25.000</option>
+                    <option value={0}>Antar Manual / COD — Rp 0</option>
+                  </StyledSelect>
+                </FormField>
+              </FormSection>
 
               {!user && (
-                <div className="form-grid">
-                  <div className="field field-full" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--brand-teal-deep)' }}>
-                      Mode Tamu aktif — bisa langsung checkout tanpa login.
-                    </span>
+                <FormSection
+                  title="2 · Data Pemesan (Mode Tamu)"
+                  badge={
                     <button
                       type="button"
-                      style={{ background: 'none', border: 0, color: 'var(--brand-teal)', fontWeight: 700, fontSize: '0.8rem', textDecoration: 'underline', cursor: 'pointer' }}
+                      style={{
+                        background: 'none',
+                        border: 0,
+                        color: 'var(--brand-teal)',
+                        fontWeight: 700,
+                        fontSize: '0.76rem',
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                        textTransform: 'none',
+                        letterSpacing: 0,
+                      }}
                       onClick={onRequireAuth}
                     >
                       Sudah punya akun? Masuk
                     </button>
+                  }
+                >
+                  <div className="form-grid">
+                    <FormField label="Nama Pemesan" htmlFor="batch-guest-name" required>
+                      <AffixInput
+                        id="batch-guest-name"
+                        required
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        placeholder="Contoh: Rani Putri"
+                      />
+                    </FormField>
+                    <FormField label="No. WhatsApp / HP" htmlFor="batch-guest-phone" required hint="Info resi via WA">
+                      <AffixInput
+                        id="batch-guest-phone"
+                        type="tel"
+                        required
+                        className="mono"
+                        prefix="+62"
+                        value={guestPhone}
+                        onChange={(e) => setGuestPhone(e.target.value)}
+                        placeholder="812 3456 7890"
+                      />
+                    </FormField>
                   </div>
-                  <div className="field">
-                    <label htmlFor="batch-guest-name">Nama Pemesan</label>
-                    <input
-                      id="batch-guest-name"
-                      required
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      placeholder="Contoh: Rani Putri"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="batch-guest-phone">No. WhatsApp / HP</label>
-                    <input
-                      id="batch-guest-phone"
-                      type="tel"
-                      required
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="Contoh: 08123456789"
-                    />
-                  </div>
-                </div>
+                </FormSection>
               )}
 
-              <div className="field">
-                <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
-                  Alamat Pengiriman di Indonesia
-                </span>
+              <FormSection title={user ? '2 · Alamat Pengiriman di Indonesia' : '3 · Alamat Pengiriman di Indonesia'}>
                 <AddressRegionPicker
                   idPrefix="batch-addr"
                   value={shippingAddress}
                   onChange={setShippingAddress}
                   required
                 />
-              </div>
+              </FormSection>
 
               <div className="summary-rows">
                 <div className="summary-row total">
