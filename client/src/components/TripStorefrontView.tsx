@@ -345,14 +345,26 @@ export function TripStorefrontView({
             </button>
           ))}
         </div>
-        <div className="search-input-wrap" style={{ maxWidth: 280 }}>
-          <Search size={15} color="var(--ink-muted)" />
+        <div className="search-input-wrap">
+          <Search size={16} className="search-input-icon" />
           <input
+            type="text"
+            className={`search-input${searchQuery ? ' has-clear' : ''}`}
             aria-label="Cari produk di etalase"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari produk di etalase ini..."
           />
+          {searchQuery && (
+            <button
+              type="button"
+              className="search-clear-btn"
+              aria-label="Hapus pencarian"
+              onClick={() => setSearchQuery('')}
+            >
+              <X size={14} />
+            </button>
+          )}
         </div>
       </div>
 
