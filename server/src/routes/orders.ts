@@ -244,17 +244,12 @@ export function createOrdersRouter(db: Db): Router {
       return;
     }
 
-    const itemTitle = String(body.itemTitle || '').trim();
+    let itemTitle = String(body.itemTitle || '').trim();
     const quantity = Math.max(1, Math.floor(Number(body.quantity || 1)));
-    const estWeightKg = Math.max(0.1, Number(body.estWeightKg || 0.5));
-    const foreignPrice = Math.max(1, Number(body.foreignPrice || 0));
+    let estWeightKg = Math.max(0.1, Number(body.estWeightKg || 0.5));
+    let foreignPrice = Math.max(1, Number(body.foreignPrice || 0));
     const shippingAddress = String(body.shippingAddress || `${user.city || 'Jakarta'}, Indonesia`).trim();
     const domesticShippingIdr = Math.max(0, Math.round(Number(body.domesticShippingIdr ?? 22000)));
-
-    if (!itemTitle || foreignPrice <= 0) {
-      res.status(400).json({ error: 'Nama barang dan perkiraan harga wajib diisi.' });
-      return;
-    }
 
     let catalogItemId: number | null = null;
     if (body.catalogItemId !== undefined && body.catalogItemId !== null && body.catalogItemId !== '') {
@@ -279,6 +274,25 @@ export function createOrdersRouter(db: Db): Router {
         return;
       }
       catalogItemId = parsedCatalogId;
+      itemTitle = String(catalogItem.title);
+      foreignPrice = Number(catalogItem.foreign_price);
+      estWeightKg = Math.max(0.1, Number(catalogItem.est_weight_kg));
+    }
+
+    const allowCustomItems =
+      trip.allow_custom_items === undefined || trip.allow_custom_items === null
+        ? true
+        : Boolean(Number(trip.allow_custom_items));
+    if (!allowCustomItems && catalogItemId === null) {
+      res.status(400).json({
+        error: 'Listing ini hanya menerima pesanan dari Etalase Jastiper. Silakan pilih produk dari katalog.',
+      });
+      return;
+    }
+
+    if (!itemTitle || foreignPrice <= 0) {
+      res.status(400).json({ error: 'Nama barang dan perkiraan harga wajib diisi.' });
+      return;
     }
 
     const totalRequestedKg = Number((estWeightKg * quantity).toFixed(2));

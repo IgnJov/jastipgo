@@ -41,6 +41,7 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
   const [supportedCouriers, setSupportedCouriers] = useState(trip.supportedCouriers);
   const [acceptedCategories, setAcceptedCategories] = useState(trip.acceptedCategories);
   const [notes, setNotes] = useState(trip.notes);
+  const [allowCustomItems, setAllowCustomItems] = useState(trip.allowCustomItems !== false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -76,6 +77,7 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
         supportedCouriers,
         acceptedCategories,
         notes,
+        allowCustomItems,
       });
       onSaved(updated);
     } catch (err) {
@@ -361,6 +363,37 @@ export function EditTripModal({ trip, onClose, onSaved }: EditTripModalProps) {
                 onChange={setSupportedCouriers}
                 ariaLabel="Kurir Lokal yang Didukung"
               />
+            </div>
+
+            <div className="field field-full">
+              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                Mode Pilihan Barang untuk Penitip
+              </span>
+              <div className="segmented-control" role="group" aria-label="Mode pilihan barang" style={{ width: '100%' }}>
+                <button
+                  type="button"
+                  aria-pressed={allowCustomItems}
+                  className={`segmented-btn ${allowCustomItems ? 'active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={() => setAllowCustomItems(true)}
+                >
+                  Terima Custom + Etalase
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!allowCustomItems}
+                  className={`segmented-btn ${!allowCustomItems ? 'active' : ''}`}
+                  style={{ flex: 1, justifyContent: 'center' }}
+                  onClick={() => setAllowCustomItems(false)}
+                >
+                  Hanya Produk Etalase
+                </button>
+              </div>
+              <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                {allowCustomItems
+                  ? 'Penitip dapat memilih dari Etalase Anda atau mengetik barang custom sendiri.'
+                  : 'Penitip hanya dapat memesan produk yang tersedia di Etalase Anda.'}
+              </span>
             </div>
 
             <div className="field field-full">

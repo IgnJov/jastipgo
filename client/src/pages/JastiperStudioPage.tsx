@@ -172,6 +172,7 @@ export function JastiperStudioPage({
   );
   const [notes, setNotes] = useState('');
   const [firstItemTitle, setFirstItemTitle] = useState('');
+  const [allowCustomItems, setAllowCustomItems] = useState(true);
   const [firstItemPrice, setFirstItemPrice] = useState(185000);
 
   useEffect(() => {
@@ -365,6 +366,7 @@ export function JastiperStudioPage({
         baggageTotalKg,
         supportedCouriers,
         acceptedCategories: acceptedCategories || 'Skincare & Beauty, Snack & Makanan',
+        allowCustomItems,
         notes,
         coverImage: mode === 'ready_indo' ? '/images/bandung-bolen.jpg' : '/images/tokyo-matcha.jpg',
         catalogItems: firstItemTitle.trim()
@@ -390,6 +392,7 @@ export function JastiperStudioPage({
       setShowCreateTrip(false);
       setTripTitle('');
       setFirstItemTitle('');
+      setAllowCustomItems(true);
       setNotes('');
       onNotify(
         mode === 'ready_indo'
@@ -2173,6 +2176,37 @@ export function JastiperStudioPage({
                     onChange={setSupportedCouriers}
                     ariaLabel="Kurir Lokal Didukung"
                   />
+                </div>
+
+                <div className="field field-full">
+                  <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                    Mode Pilihan Barang untuk Penitip
+                  </span>
+                  <div className="segmented-control" role="group" aria-label="Mode pilihan barang" style={{ width: '100%' }}>
+                    <button
+                      type="button"
+                      aria-pressed={allowCustomItems}
+                      className={`segmented-btn ${allowCustomItems ? 'active' : ''}`}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => setAllowCustomItems(true)}
+                    >
+                      Terima Custom + Etalase
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!allowCustomItems}
+                      className={`segmented-btn ${!allowCustomItems ? 'active' : ''}`}
+                      style={{ flex: 1, justifyContent: 'center' }}
+                      onClick={() => setAllowCustomItems(false)}
+                    >
+                      Hanya Produk Etalase
+                    </button>
+                  </div>
+                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                    {allowCustomItems
+                      ? 'Penitip dapat memilih dari Etalase Anda atau mengetik barang custom sendiri.'
+                      : 'Penitip hanya dapat memesan produk yang Anda tambahkan di Etalase.'}
+                  </span>
                 </div>
 
                 <div className="field field-full">

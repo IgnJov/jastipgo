@@ -71,6 +71,7 @@ export interface Trip {
   acceptedCategories: string;
   notes: string;
   coverImage: string;
+  allowCustomItems?: boolean;
   status: TripStatus;
   catalogItems: CatalogItem[];
   reviewCount?: number;

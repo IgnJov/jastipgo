@@ -452,10 +452,13 @@ export async function renderTripPosterToCanvas(
     ctx.font = '600 21px "Source Sans 3", system-ui, sans-serif';
     ctx.fillText('Etalase Lengkap', padX + 20, cursorY + 39);
 
+    const allowCustom = trip.allowCustomItems !== false;
     const summaryText =
       trip.catalogItems.length > 0
-        ? `${trip.catalogItems.length}+ Produk · Custom OK`
-        : 'Custom Request OK';
+        ? `${trip.catalogItems.length}+ Produk · ${allowCustom ? 'Custom OK' : 'Khusus Etalase'}`
+        : allowCustom
+          ? 'Custom Request OK'
+          : 'Khusus Etalase';
     ctx.fillStyle = palette.accent;
     ctx.font = '700 21px "JetBrains Mono", monospace';
     const sw = ctx.measureText(summaryText).width;

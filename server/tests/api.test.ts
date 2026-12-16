@@ -1502,6 +1502,112 @@ describe('JastipGo Full-Stack API Integration', () => {
     expect(listOrdersRes.status).toBe(200);
     expect(listOrdersRes.body.orders.some((o: { id: number }) => o.id === orderId)).toBe(true);
   });
+
+  it('enforces Jastiper allowCustomItems toggle (catalog-only vs custom items allowed)', async () => {
+    const jastiper = await registerUser({
+      name: 'Budi Catalog Only',
+      email: 'budi-catalog-only@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+    const client = await registerUser({
+      name: 'Siti Catalog Buyer',
+      email: 'siti-catalog-buyer@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Jakarta Pusat',
+    });
+
+    // 1. Create trip with allowCustomItems = false and 1 catalog item
+    const createRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Khusus Etalase Tokyo',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta Selatan',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 112,
+        feeType: 'flat',
+        feeValue: 60000,
+        baggageTotalKg: 15,
+        allowCustomItems: false,
+        catalogItems: [
+          {
+            title: 'Uji Matcha Tin',
+            category: 'Snacks',
+            foreignPrice: 3000,
+            estWeightKg: 0.3,
+            stockQty: 5,
+          },
+        ],
+      });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.trip.allowCustomItems).toBe(false);
+    const tripId = createRes.body.trip.id;
+    const catalogItemId = createRes.body.trip.catalogItems[0].id;
+
+    // 2. Reject custom item order outside catalog
+    const customBlocked = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        itemTitle: 'Custom Unlisted Item',
+        quantity: 1,
+        estWeightKg: 0.5,
+        foreignPrice: 2000,
+        shippingAddress: 'Jakarta Pusat',
+      });
+    expect(customBlocked.status).toBe(400);
+
+    // 3. Accept catalog item order and enforce DB title/price/weight against spoofing
+    const catalogOrder = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        catalogItemId,
+        itemTitle: 'Spoofed Custom Title',
+        quantity: 1,
+        estWeightKg: 0.1,
+        foreignPrice: 1,
+        shippingAddress: 'Jakarta Pusat',
+      });
+    expect(catalogOrder.status).toBe(201);
+    expect(catalogOrder.body.order.itemTitle).toBe('Uji Matcha Tin');
+    expect(catalogOrder.body.order.foreignPrice).toBe(3000);
+    expect(catalogOrder.body.order.estWeightKg).toBe(0.3);
+
+    // 4. Toggle allowCustomItems to true via PATCH
+    const patchRes = await request(app)
+      .patch(`/api/trips/${tripId}`)
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({ allowCustomItems: true });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.trip.allowCustomItems).toBe(true);
+
+    // 5. Custom item order now succeeds
+    const customAllowed = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        itemTitle: 'Custom Unlisted Item',
+        quantity: 1,
+        estWeightKg: 0.5,
+        foreignPrice: 2000,
+        shippingAddress: 'Jakarta Pusat',
+      });
+    expect(customAllowed.status).toBe(201);
+  });
 });
 
 

@@ -101,6 +101,10 @@ export async function serializeTripsBatch(db: Db, rows: Record<string, unknown>[
       acceptedCategories: String(row.accepted_categories || ''),
       notes: String(row.notes || ''),
       coverImage: String(row.cover_image || ''),
+      allowCustomItems:
+        row.allow_custom_items === undefined || row.allow_custom_items === null
+          ? true
+          : Boolean(Number(row.allow_custom_items)),
       status: String(row.status),
       createdAt: String(row.created_at),
       catalogItems: catalogByTrip.get(tripId) ?? [],
@@ -301,13 +305,16 @@ export function createTripsRouter(db: Db): Router {
           : 'JNE Regular, J&T Express, Paxel Same-Day, GoSend Instant'),
     );
 
+    const allowCustomItems = body.allowCustomItems === false ? 0 : 1;
+
     const inserted = await db.query<{ id: number }>(
       `INSERT INTO trips (
         jastiper_id, title, fulfillment_mode, origin_city, destination_country, destination_city,
         airport_code, departure_date, close_po_date, return_date, est_ship_date,
         currency_code, exchange_rate_idr, fee_type, fee_value,
-        baggage_total_kg, baggage_used_kg, supported_couriers, accepted_categories, notes, cover_image
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18,$19,$20)
+        baggage_total_kg, baggage_used_kg, supported_couriers, accepted_categories, notes, cover_image,
+        allow_custom_items
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,0,$17,$18,$19,$20,$21)
       RETURNING id`,
       [
         user.id,
@@ -330,6 +337,7 @@ export function createTripsRouter(db: Db): Router {
         String(body.acceptedCategories || 'Umum'),
         String(body.notes || ''),
         String(body.coverImage || ''),
+        allowCustomItems,
       ],
     );
 
@@ -513,6 +521,13 @@ export function createTripsRouter(db: Db): Router {
         : String(existing.accepted_categories || '');
     const nextNotes = body.notes !== undefined ? String(body.notes) : String(existing.notes || '');
 
+    const nextAllowCustomItems =
+      body.allowCustomItems !== undefined
+        ? body.allowCustomItems
+          ? 1
+          : 0
+        : Number(existing.allow_custom_items ?? 1);
+
     await db.query(
       `UPDATE trips
        SET title = $1,
@@ -533,8 +548,9 @@ export function createTripsRouter(db: Db): Router {
            supported_couriers = $16,
            accepted_categories = $17,
            notes = $18,
-           cover_image = $19
-       WHERE id = $20`,
+           cover_image = $19,
+           allow_custom_items = $20
+       WHERE id = $21`,
       [
         nextTitle,
         nextStatus,
@@ -555,6 +571,7 @@ export function createTripsRouter(db: Db): Router {
         nextAcceptedCategories,
         nextNotes,
         coverImage,
+        nextAllowCustomItems,
         tripId,
       ],
     );

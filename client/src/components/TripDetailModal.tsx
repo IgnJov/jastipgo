@@ -34,7 +34,9 @@ export function TripDetailModal({
   onOrderCreated,
 }: TripDetailModalProps) {
   const isReadyIndo = trip.fulfillmentMode === 'ready_indo';
+  const allowCustomItems = trip.allowCustomItems !== false;
   const firstItem = trip.catalogItems.find((c) => c.stockQty > 0) || null;
+  const hasAvailableCatalog = firstItem !== null;
   const lastFocusedRef = useRef<HTMLElement | null>(null);
 
   const [selectedCatalogId, setSelectedCatalogId] = useState<number | null>(
@@ -104,6 +106,10 @@ export function TripDetailModal({
     e.preventDefault();
     if (user && user.role !== 'client') {
       setError('Anda sedang masuk sebagai Jastiper. Ganti ke akun Penitip (Client) untuk menitip barang.');
+      return;
+    }
+    if (!allowCustomItems && selectedCatalogId === null) {
+      setError('Silakan pilih produk dari Etalase Jastiper terlebih dahulu.');
       return;
     }
     const needsGuestProvision = !user && !getStoredToken();
@@ -243,10 +249,12 @@ export function TripDetailModal({
         )}
 
         {/* Etalase Quick Picker */}
-        {trip.catalogItems.length > 0 && (
+        {trip.catalogItems.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <strong style={{ fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
-              Pilih dari Etalase Jastiper (atau isi barang custom di bawah)
+              {allowCustomItems
+                ? 'Pilih dari Etalase Jastiper (atau isi barang custom di bawah)'
+                : 'Pilih Produk dari Etalase Jastiper (Hanya Produk Etalase)'}
             </strong>
             <div className="catalog-list">
               {trip.catalogItems.map((item) => {
@@ -290,39 +298,55 @@ export function TripDetailModal({
               })}
             </div>
           </div>
+        ) : null}
+
+        {!allowCustomItems && !hasAvailableCatalog && (
+          <div className="customs-box warn" style={{ marginTop: 0 }}>
+            <div className="customs-box-title">
+              <AlertTriangle size={16} />
+              Hanya Produk Etalase
+            </div>
+            <span>
+              Jastiper ini belum menambahkan produk ke Etalase atau semua stok sedang habis.
+            </span>
+          </div>
         )}
 
         {error && <div className="alert-error">{error}</div>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="form-grid">
-            <div className="field field-full">
-              <label htmlFor="order-title">Nama Barang yang Dititip</label>
-              <input
-                id="order-title"
-                required
-                value={itemTitle}
-                onChange={(e) => {
-                  setSelectedCatalogId(null);
-                  setItemTitle(e.target.value);
-                }}
-                placeholder="Contoh: Onitsuka Tiger Mexico 66 / Pisang Bolen Keju"
-              />
-            </div>
+            {allowCustomItems && (
+              <>
+                <div className="field field-full">
+                  <label htmlFor="order-title">Nama Barang yang Dititip</label>
+                  <input
+                    id="order-title"
+                    required
+                    value={itemTitle}
+                    onChange={(e) => {
+                      setSelectedCatalogId(null);
+                      setItemTitle(e.target.value);
+                    }}
+                    placeholder="Contoh: Onitsuka Tiger Mexico 66 / Pisang Bolen Keju"
+                  />
+                </div>
 
-            <div className="field">
-              <label htmlFor="order-price">
-                {isReadyIndo ? 'Harga Barang (IDR)' : `Harga di Toko (${trip.currencyCode})`}
-              </label>
-              <input
-                id="order-price"
-                type="number"
-                required
-                min={1}
-                value={foreignPrice}
-                onChange={(e) => setForeignPrice(Number(e.target.value))}
-              />
-            </div>
+                <div className="field">
+                  <label htmlFor="order-price">
+                    {isReadyIndo ? 'Harga Barang (IDR)' : `Harga di Toko (${trip.currencyCode})`}
+                  </label>
+                  <input
+                    id="order-price"
+                    type="number"
+                    required
+                    min={1}
+                    value={foreignPrice}
+                    onChange={(e) => setForeignPrice(Number(e.target.value))}
+                  />
+                </div>
+              </>
+            )}
 
             <div className="field">
               <label htmlFor="order-qty">Jumlah (Qty)</label>
@@ -337,17 +361,19 @@ export function TripDetailModal({
               />
             </div>
 
-            <div className="field">
-              <label htmlFor="order-weight">Perkiraan Berat per Item (kg)</label>
-              <input
-                id="order-weight"
-                type="number"
-                step="0.1"
-                min={0.1}
-                value={estWeightKg}
-                onChange={(e) => setEstWeightKg(Number(e.target.value))}
-              />
-            </div>
+            {allowCustomItems && (
+              <div className="field">
+                <label htmlFor="order-weight">Perkiraan Berat per Item (kg)</label>
+                <input
+                  id="order-weight"
+                  type="number"
+                  step="0.1"
+                  min={0.1}
+                  value={estWeightKg}
+                  onChange={(e) => setEstWeightKg(Number(e.target.value))}
+                />
+              </div>
+            )}
 
             <div className="field">
               <label htmlFor="order-courier">Pilihan Estimasi Kurir Lokal</label>
@@ -496,13 +522,19 @@ export function TripDetailModal({
             </div>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading || trip.status !== 'open'}>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={loading || trip.status !== 'open' || (!allowCustomItems && !hasAvailableCatalog)}
+          >
             <ShieldCheck size={17} />
             {trip.status !== 'open'
               ? 'PO / Etalase Sudah Tutup'
-              : loading
-                ? 'Mengirim Pesanan...'
-                : 'Ajukan Titipan (Dilindungi Rekber)'}
+              : !allowCustomItems && !hasAvailableCatalog
+                ? 'Etalase Belum Tersedia'
+                : loading
+                  ? 'Mengirim Pesanan...'
+                  : 'Ajukan Titipan (Dilindungi Rekber)'}
           </button>
         </form>
       </div>

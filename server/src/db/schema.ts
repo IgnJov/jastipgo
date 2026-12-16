@@ -48,10 +48,12 @@ export async function initSchema(db: Db): Promise<void> {
       accepted_categories TEXT NOT NULL DEFAULT 'Umum',
       notes TEXT NOT NULL DEFAULT '',
       cover_image TEXT NOT NULL DEFAULT '',
+      allow_custom_items INTEGER NOT NULL DEFAULT 1,
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed', 'in_transit', 'completed')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `ALTER TABLE trips ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE trips ADD COLUMN IF NOT EXISTS allow_custom_items INTEGER NOT NULL DEFAULT 1`,
     `CREATE TABLE IF NOT EXISTS trip_catalog_items (
       id SERIAL PRIMARY KEY,
       trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
