@@ -14,12 +14,14 @@ import {
   X,
 } from 'lucide-react';
 import { api, getStoredToken, setStoredToken } from '../api/client';
+import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { useRememberedContact } from '../hooks/useRememberedContact';
 import { useTripCart } from '../hooks/useTripCart';
 import type { Trip, User } from '../types';
 import { formatDateID, formatFeeLabel, formatForeign, formatIDR, getInitials } from '../utils/format';
 import { computeLocalEstimate } from '../utils/pricing';
 import { AddressRegionPicker } from './AddressRegionPicker';
+import { InvoiceReceiptModal, type InvoiceReceiptData } from './InvoiceReceiptModal';
 import { AffixInput, FormField, FormSection, PresetChips, StyledSelect } from './ui/FormPrimitives';
 
 interface TripStorefrontViewProps {
@@ -78,6 +80,7 @@ export function TripStorefrontView({
   );
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+  const [printedInvoice, setPrintedInvoice] = useState<InvoiceReceiptData | null>(null);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(trip.catalogItems.map((i) => i.category).filter(Boolean)));
@@ -215,6 +218,22 @@ export function TripStorefrontView({
         })),
       });
 
+      const receiptSnapshot: InvoiceReceiptData = {
+        invoiceNumber: `INV-${trip.id}-${Date.now().toString().slice(-4)}`,
+        routeLabel: isReadyIndo ? `${trip.originCity} · READY INDO` : `${trip.airportCode || trip.destinationCity} ✈ CGK`,
+        issuedAt: new Date().toLocaleString('id-ID'),
+        items: cartItems.map((c) => ({
+          title: c.title,
+          quantity: c.quantity,
+          subtotalIdr: Math.round((isReadyIndo ? c.foreignPrice : c.foreignPrice * trip.exchangeRateIdr) * c.quantity),
+        })),
+        feeIdr: invoice.jastipFeeIdr + invoice.escrowFeeIdr,
+        shippingIdr: domesticShippingIdr,
+        totalIdr: invoice.totalIdr,
+        dpAmountIdr: invoice.dp50AmountIdr,
+        stampLabel: isReadyIndo ? 'REKBER AMAN · LUNAS' : 'REKBER AMAN · DP OK',
+      };
+
       saveContact({
         name: guestName.trim() || user?.name || '',
         phone: guestPhone.trim(),
@@ -223,7 +242,7 @@ export function TripStorefrontView({
       clearCart();
       setShowCheckout(false);
       setSheetOpen(false);
-      onOrderCreated();
+      setPrintedInvoice(receiptSnapshot);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -636,7 +655,7 @@ export function TripStorefrontView({
           <div className="floating-bar-right">
             <div className="floating-bar-price">
               <div className="floating-bar-price-lbl">Estimasi Rekber</div>
-              <div className="floating-bar-price-val mono">{formatIDR(invoice.totalIdr)}</div>
+              <AnimatedIDR value={invoice.totalIdr} className="floating-bar-price-val mono" />
             </div>
             <button
               type="button"
@@ -882,6 +901,20 @@ export function TripStorefrontView({
           </div>
         </div>
       )}
+      {printedInvoice && (
+        <InvoiceReceiptModal
+          invoice={printedInvoice}
+          onClose={() => {
+            setPrintedInvoice(null);
+            onOrderCreated();
+          }}
+        />
+      )}
     </div>
   );
+}
+
+function AnimatedIDR({ value, className }: { value: number; className?: string }) {
+  const animated = useAnimatedNumber(value);
+  return <div className={className}>{formatIDR(animated)}</div>;
 }

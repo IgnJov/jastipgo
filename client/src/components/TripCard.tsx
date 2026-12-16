@@ -72,7 +72,7 @@ export function TripCard({ trip, onSelect, onShare }: TripCardProps) {
                   <span style={{ fontWeight: 600, color: 'var(--ink-secondary)' }}>{locationLabel}</span>
                   <span style={{ color: 'var(--border-strong)' }}>·</span>
                   <span>{trip.airportCode || 'INTL'}</span>
-                  <ArrowRight size={16} />
+                  <span className="route-plane-icon"><ArrowRight size={16} /></span>
                   <span>{trip.originCity.includes('SUB') ? 'SUB' : 'CGK'}</span>
                 </div>
               )}

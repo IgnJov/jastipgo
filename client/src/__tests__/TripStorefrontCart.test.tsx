@@ -129,8 +129,11 @@ describe('PO Storefront & Animated Bottom Floating Cart', () => {
           ]),
         }),
       );
-      expect(onOrderCreated).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('JASTIPGO · REKBER RECEIPT')).toBeTruthy();
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup' }));
+    expect(onOrderCreated).toHaveBeenCalledTimes(1);
   });
 
   it('hides + Request Barang Custom card when allowCustomItems is false', () => {

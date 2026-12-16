@@ -312,6 +312,41 @@ export function CostCalculator({ compact = false }: CostCalculatorProps) {
             <span className="mono">{formatIDR(estimate.dp50AmountIdr)}</span>
           </div>
         )}
+
+        {estimate.totalIdr > 0 && (
+          <div className="anatomy-wrap" aria-label="Proporsi komponen biaya">
+            <div className="anatomy-bar">
+              <div
+                className="anatomy-seg item"
+                style={{ width: `${((estimate.itemSubtotalIdr / estimate.totalIdr) * 100).toFixed(1)}%` }}
+              />
+              <div
+                className="anatomy-seg fee"
+                style={{
+                  width: `${(((estimate.jastipFeeIdr + estimate.escrowFeeIdr) / estimate.totalIdr) * 100).toFixed(1)}%`,
+                }}
+              />
+              <div
+                className="anatomy-seg ship"
+                style={{ width: `${((estimate.domesticShippingIdr / estimate.totalIdr) * 100).toFixed(1)}%` }}
+              />
+            </div>
+            <div className="anatomy-legend">
+              <span>
+                <span className="anatomy-dot" style={{ background: 'var(--brand-teal)' }} />
+                Barang
+              </span>
+              <span>
+                <span className="anatomy-dot" style={{ background: 'var(--accent-stamp)' }} />
+                Fee &amp; Rekber
+              </span>
+              <span>
+                <span className="anatomy-dot" style={{ background: '#e9a84c' }} />
+                Ongkir
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {!estimate.customsApplicable ? (

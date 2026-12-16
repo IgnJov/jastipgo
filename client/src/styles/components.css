@@ -4366,3 +4366,331 @@
   background: var(--brand-teal-soft);
 }
 
+/* ==========================================================================
+   Thermal Invoice Paper Printout, Passport Stamp & Interactive Motion
+   ========================================================================== */
+.printer-device {
+  background: linear-gradient(180deg, #102a34 0%, #0b3844 100%);
+  border-radius: 16px;
+  padding: 14px 16px 16px;
+  color: #ffffff;
+  box-shadow: 0 12px 26px rgba(11, 56, 68, 0.22);
+}
+
+.printer-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.printer-led {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #a7f3d0;
+}
+
+.printer-led-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+
+.printer-led-dot.printing {
+  background: #fbbf24;
+  box-shadow: 0 0 10px #fbbf24;
+  animation: ledBlink 0.35s infinite alternate;
+}
+
+@keyframes ledBlink {
+  from { opacity: 0.4; }
+  to { opacity: 1; }
+}
+
+.printer-slot {
+  height: 12px;
+  background: #061b22;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.65);
+  margin-top: 12px;
+}
+
+.receipt-viewport {
+  overflow: hidden;
+  margin: -5px 10px 0;
+  padding: 0 8px 20px;
+  filter: drop-shadow(0 12px 18px rgba(20, 33, 43, 0.18));
+}
+
+.receipt-paper {
+  background:
+    linear-gradient(180deg, rgba(20, 33, 43, 0.13) 0px, rgba(20, 33, 43, 0) 14px),
+    repeating-linear-gradient(0deg, rgba(120, 105, 80, 0.028) 0px, rgba(120, 105, 80, 0.028) 1px, transparent 1px, transparent 3px),
+    linear-gradient(180deg, #fbf8f0 0%, #fdfbf6 48%, #f6f1e4 100%);
+  color: #1e293b;
+  padding: 20px 20px 22px;
+  border-left: 1px solid #e5dec9;
+  border-right: 1px solid #e5dec9;
+  position: relative;
+  transform-origin: top center;
+}
+
+.receipt-paper::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 52%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(20, 33, 43, 0.08) 20%, rgba(255, 255, 255, 0.75) 50%, rgba(20, 33, 43, 0.08) 80%, transparent);
+  pointer-events: none;
+}
+
+.receipt-paper::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -10px;
+  height: 10px;
+  background:
+    linear-gradient(135deg, #f6f1e4 50%, transparent 50%) 0 0 / 12px 10px repeat-x,
+    linear-gradient(225deg, #f6f1e4 50%, transparent 50%) 0 0 / 12px 10px repeat-x;
+}
+
+.receipt-paper.printing {
+  animation: feedPaper 1.35s steps(14, end) forwards;
+}
+
+.receipt-paper.torn {
+  animation: tearPaper 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes feedPaper {
+  0% { transform: translateY(-102%); opacity: 1; }
+  100% { transform: translateY(0%); opacity: 1; }
+}
+
+@keyframes tearPaper {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  45% { transform: translateY(14px) rotate(-2deg); opacity: 1; }
+  100% { transform: translateY(72px) rotate(-5deg); opacity: 0; }
+}
+
+.receipt-head {
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 1.5px dashed #cfc7b4;
+}
+
+.receipt-brand {
+  font-weight: 800;
+  font-size: 0.96rem;
+  letter-spacing: 0.06em;
+  color: #14212b;
+}
+
+.receipt-meta {
+  font-size: 0.72rem;
+  color: #5b6770;
+  margin-top: 2px;
+}
+
+.receipt-rows {
+  padding: 10px 0;
+  border-bottom: 1.5px dashed #cfc7b4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.receipt-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.receipt-row .mono {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.receipt-dots {
+  flex: 1;
+  border-bottom: 1px dotted #c6bea9;
+  min-width: 14px;
+}
+
+.receipt-total-row {
+  padding-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 800;
+  font-size: 0.96rem;
+}
+
+.receipt-barcode {
+  margin-top: 12px;
+  height: 24px;
+  background: repeating-linear-gradient(90deg, #1e293b 0 2px, transparent 2px 4px, #1e293b 4px 7px, transparent 7px 9px);
+  opacity: 0.78;
+}
+
+.passport-stamp {
+  position: absolute;
+  right: 16px;
+  bottom: 34px;
+  border: 2.5px solid var(--status-emerald);
+  color: var(--status-emerald);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  background: rgba(251, 248, 240, 0.82);
+  opacity: 0;
+  transform: scale(2.1) rotate(-16deg);
+  pointer-events: none;
+}
+
+.passport-stamp.stamped {
+  animation: stampSlam 0.36s cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+}
+
+@keyframes stampSlam {
+  0% { opacity: 0; transform: scale(2.2) rotate(-18deg); }
+  70% { opacity: 0.95; transform: scale(0.92) rotate(-7deg); }
+  100% { opacity: 0.9; transform: scale(1) rotate(-8deg); }
+}
+
+/* Boarding-Pass Plane Glide & Baggage Fill */
+.route-plane-icon {
+  display: inline-flex;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ticket-card:hover .route-plane-icon {
+  transform: translateX(4px) translateY(-1px);
+}
+
+.baggage-fill {
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease;
+}
+
+/* Hold-to-Release Button */
+.hold-btn {
+  position: relative;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--status-emerald);
+  background: var(--status-emerald-soft);
+  color: var(--status-emerald);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.hold-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: var(--status-emerald);
+  transition: width 0.05s linear;
+}
+
+.hold-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.15s ease;
+}
+
+.hold-btn.holding .hold-label {
+  color: #ffffff;
+}
+
+/* Price Anatomy Bar */
+.anatomy-wrap {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.anatomy-bar {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: flex;
+  background: var(--bg-tint);
+  margin-bottom: 8px;
+}
+
+.anatomy-seg {
+  height: 100%;
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anatomy-seg.item { background: var(--brand-teal); }
+.anatomy-seg.fee { background: var(--accent-stamp); }
+.anatomy-seg.ship { background: #e9a84c; }
+
+.anatomy-legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.anatomy-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .printer-led-dot.printing,
+  .receipt-paper.printing,
+  .receipt-paper.torn,
+  .passport-stamp.stamped {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .passport-stamp.stamped {
+    transform: rotate(-8deg);
+  }
+  .route-plane-icon,
+  .baggage-fill,
+  .anatomy-seg {
+    transition: none;
+  }
+}
+
+

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Package,
   Plane,
+  Printer,
   ShieldAlert,
   ShieldCheck,
   Star,
@@ -20,6 +21,8 @@ import { OrderActivityLog } from '../components/OrderActivityLog';
 import { EscrowCheckoutModal } from '../components/EscrowCheckoutModal';
 import { DisputeModal } from '../components/DisputeModal';
 import { ReviewModal } from '../components/ReviewModal';
+import { InvoiceReceiptModal, type InvoiceReceiptData } from '../components/InvoiceReceiptModal';
+import { HoldActionButton } from '../components/ui/HoldActionButton';
 
 interface OrdersPageProps {
   user: User | null;
@@ -47,6 +50,7 @@ export function OrdersPage({
   const [statusFilter, setStatusFilter] = useState<'all' | 'pay' | 'active' | 'done'>('all');
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [expandedReceiptId, setExpandedReceiptId] = useState<number | null>(null);
+  const [invoiceTarget, setInvoiceTarget] = useState<InvoiceReceiptData | null>(null);
 
   const handleStartGuest = async () => {
     setGuestStarting(true);
@@ -517,15 +521,17 @@ export function OrdersPage({
 
                     {order.status === 'SHIPPED_LOCAL' && (
                       <>
-                        <button
-                          type="button"
-                          className="btn btn-teal"
+                        <HoldActionButton
                           disabled={busyId === order.id}
-                          onClick={() => handleComplete(order.id)}
-                        >
-                          <CheckCircle2 size={17} />
-                          Konfirmasi Barang Diterima
-                        </button>
+                          onConfirm={() => handleComplete(order.id)}
+                          idleLabel={
+                            <>
+                              <CheckCircle2 size={16} />
+                              Tahan 1 dtk · Barang Diterima
+                            </>
+                          }
+                          holdingLabel="Mencairkan Dana Rekber..."
+                        />
                         <button
                           type="button"
                           className="btn btn-danger-outline btn-sm"
@@ -560,6 +566,41 @@ export function OrdersPage({
                         Beri Ulasan
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() =>
+                        setInvoiceTarget({
+                          invoiceNumber: `INV-${order.id}`,
+                          routeLabel:
+                            order.fulfillmentMode === 'ready_indo'
+                              ? 'READY INDO'
+                              : `${order.destinationCity || 'HANDCARRY'} ✈ ID`,
+                          issuedAt: new Date(order.createdAt).toLocaleDateString('id-ID'),
+                          items: [
+                            {
+                              title: order.itemTitle,
+                              quantity: order.quantity,
+                              subtotalIdr: order.itemSubtotalIdr,
+                            },
+                          ],
+                          feeIdr: order.jastipFeeIdr + order.escrowFeeIdr,
+                          shippingIdr: order.domesticShippingIdr,
+                          totalIdr: order.totalIdr,
+                          dpAmountIdr: order.dp50AmountIdr,
+                          stampLabel:
+                            order.escrowStatus === 'RELEASED'
+                              ? 'DANA CAIR'
+                              : order.status === 'DISPUTED'
+                                ? 'REKBER HOLD'
+                                : 'REKBER AMAN',
+                        })
+                      }
+                    >
+                      <Printer size={14} />
+                      Cetak Invoice
+                    </button>
 
                     {(order.status === 'PENDING_CONFIRMATION' ||
                       order.status === 'AWAITING_PAYMENT') &&
@@ -639,6 +680,12 @@ export function OrdersPage({
             onNotify('Terima kasih! Ulasan terverifikasi Anda telah dipublikasikan.');
             onRefresh();
           }}
+        />
+      )}
+      {invoiceTarget && (
+        <InvoiceReceiptModal
+          invoice={invoiceTarget}
+          onClose={() => setInvoiceTarget(null)}
         />
       )}
     </div>
