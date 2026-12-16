@@ -29,7 +29,7 @@ describe('InvoiceReceiptModal & HoldActionButton', () => {
 
     expect(screen.getByText('JASTIPGO · REKBER RECEIPT')).toBeTruthy();
     expect(screen.getByText(/2× Matcha KitKat/)).toBeTruthy();
-    expect(screen.getByText('REKBER AMAN · DP OK')).toBeTruthy();
+    expect(screen.getAllByText('REKBER AMAN · DP OK').length).toBe(2);
 
     fireEvent.click(screen.getByRole('button', { name: /Sobek & Salin Struk/i }));
     act(() => {

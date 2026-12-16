@@ -4693,4 +4693,171 @@
   }
 }
 
+/* ==========================================================================
+   Dedicated Official Print Invoice Layout (@media print only)
+   ========================================================================== */
+.print-invoice-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #14212b !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body > *:not(.print-invoice-sheet) {
+    display: none !important;
+  }
+
+  .print-invoice-sheet {
+    display: block !important;
+    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    color: #14212b;
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .print-inv-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid #0f4c5c;
+  }
+
+  .print-inv-brand {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #0f4c5c;
+  }
+
+  .print-inv-tagline {
+    font-size: 0.82rem;
+    color: #465664;
+    margin-top: 4px;
+    max-width: 300px;
+  }
+
+  .print-inv-meta {
+    text-align: right;
+    font-size: 0.85rem;
+    color: #465664;
+    line-height: 1.5;
+  }
+
+  .print-inv-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #14212b;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+  }
+
+  .print-inv-status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 16px 0;
+    padding: 10px 14px;
+    background: #f8f6f1;
+    border: 1px solid #ddd7c9;
+    border-radius: 8px;
+  }
+
+  .print-inv-status-pill {
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #16653e;
+    border: 1.5px solid #16653e;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .print-inv-note {
+    font-size: 0.82rem;
+    color: #465664;
+    font-weight: 600;
+  }
+
+  .print-inv-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+    font-size: 0.9rem;
+  }
+
+  .print-inv-table th {
+    text-align: left;
+    padding: 10px 8px;
+    border-bottom: 1.5px solid #14212b;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #465664;
+  }
+
+  .print-inv-table td {
+    padding: 11px 8px;
+    border-bottom: 1px solid #e6e0d6;
+  }
+
+  .print-inv-summary {
+    margin-top: 18px;
+    margin-left: auto;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.9rem;
+  }
+
+  .print-inv-sum-row {
+    display: flex;
+    justify-content: space-between;
+    color: #465664;
+  }
+
+  .print-inv-sum-row.total {
+    padding-top: 10px;
+    border-top: 2px solid #14212b;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f4c5c;
+  }
+
+  .print-inv-sum-row.dp {
+    padding: 6px 10px;
+    background: #e6f0f2;
+    border-radius: 6px;
+    color: #0b3844;
+    font-weight: 700;
+  }
+
+  .print-inv-footer {
+    margin-top: 32px;
+    padding-top: 12px;
+    border-top: 1px dashed #d3cbbf;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: #7c8b96;
+  }
+}
+
+
 
