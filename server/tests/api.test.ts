@@ -1608,6 +1608,97 @@ describe('JastipGo Full-Stack API Integration', () => {
       });
     expect(customAllowed.status).toBe(201);
   });
+
+  it('supports grouped multi-item cart checkout via POST /api/orders/batch with 1x domestic shipping and combined baggage validation', async () => {
+    const jastiper = await registerUser({
+      name: 'Budi Batch Store',
+      email: 'budi-batch@test.id',
+      password: 'password123',
+      role: 'jastiper',
+      city: 'Jakarta Selatan',
+    });
+    const client = await registerUser({
+      name: 'Siti Batch Buyer',
+      email: 'siti-batch@test.id',
+      password: 'password123',
+      role: 'client',
+      city: 'Jakarta Pusat',
+    });
+
+    const tripRes = await request(app)
+      .post('/api/trips')
+      .set('Authorization', `Bearer ${jastiper.body.token}`)
+      .send({
+        title: 'PO Storefront Batch Tokyo',
+        fulfillmentMode: 'po_handcarry',
+        originCity: 'Jakarta Selatan',
+        destinationCountry: 'Jepang',
+        destinationCity: 'Tokyo',
+        airportCode: 'NRT',
+        closePoDate: '2026-12-20',
+        returnDate: '2026-12-24',
+        estShipDate: '2026-12-26',
+        currencyCode: 'JPY',
+        exchangeRateIdr: 114,
+        feeType: 'flat',
+        feeValue: 65000,
+        baggageTotalKg: 2.0,
+        allowCustomItems: true,
+        catalogItems: [
+          {
+            title: 'Uji Matcha Tin',
+            category: 'Snacks',
+            foreignPrice: 3500,
+            estWeightKg: 0.5,
+            stockQty: 5,
+          },
+        ],
+      });
+    expect(tripRes.status).toBe(201);
+    const tripId = tripRes.body.trip.id;
+    const catalogItemId = tripRes.body.trip.catalogItems[0].id;
+
+    // 1. Reject batch exceeding combined baggage quota (2.5 kg > 2.0 kg)
+    const overweightRes = await request(app)
+      .post('/api/orders/batch')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        domesticShippingIdr: 25000,
+        shippingAddress: 'Jl. Sudirman No. 1, Jakarta Pusat',
+        items: [
+          { catalogItemId, quantity: 3 }, // 1.5 kg
+          { itemTitle: 'Heavy Custom Box', foreignPrice: 2000, quantity: 1, estWeightKg: 1.0 }, // 1.0 kg
+        ],
+      });
+    expect(overweightRes.status).toBe(400);
+
+    // 2. Valid multi-item batch (1 catalog + 1 custom) -> 1x domestic shipping on first order, 0 on sibling
+    const batchRes = await request(app)
+      .post('/api/orders/batch')
+      .set('Authorization', `Bearer ${client.body.token}`)
+      .send({
+        tripId,
+        domesticShippingIdr: 25000,
+        shippingAddress: 'Jl. Sudirman No. 1, Jakarta Pusat',
+        items: [
+          { catalogItemId, quantity: 2, itemTitle: 'Spoofed', foreignPrice: 1, estWeightKg: 0.1 },
+          { itemTitle: 'Porter Pouch Custom', foreignPrice: 8000, quantity: 1, estWeightKg: 0.4 },
+        ],
+      });
+    expect(batchRes.status).toBe(201);
+    expect(batchRes.body.checkoutGroupId).toBeTruthy();
+    expect(batchRes.body.orders).toHaveLength(2);
+    const [o1, o2] = batchRes.body.orders;
+    expect(o1.checkoutGroupId).toBe(batchRes.body.checkoutGroupId);
+    expect(o2.checkoutGroupId).toBe(batchRes.body.checkoutGroupId);
+    // Anti-spoofing on catalog item
+    expect(o1.itemTitle).toBe('Uji Matcha Tin');
+    expect(o1.foreignPrice).toBe(3500);
+    // Shared 1x domestic shipping
+    expect(o1.domesticShippingIdr).toBe(25000);
+    expect(o2.domesticShippingIdr).toBe(0);
+  });
 });
 
 

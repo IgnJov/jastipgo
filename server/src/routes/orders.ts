@@ -90,6 +90,7 @@ async function serializeOrdersBatch(db: Db, rows: Record<string, unknown>[]) {
       jastiperVerified: Boolean(row.jastiper_verified),
       tripId: row.trip_id ? Number(row.trip_id) : null,
       catalogItemId: row.catalog_item_id ? Number(row.catalog_item_id) : null,
+      checkoutGroupId: String(row.checkout_group_id || ''),
       destinationCountry: String(row.destination_country || (row.fulfillment_mode === 'ready_indo' ? 'Indonesia' : '')),
       destinationCity: String(row.destination_city || ''),
       airportCode: String(row.airport_code || ''),
@@ -226,6 +227,184 @@ export function createOrdersRouter(db: Db): Router {
 
     const orders = await serializeOrdersBatch(db, result.rows);
     res.json({ orders });
+  });
+
+  router.post('/batch', requireRole('client'), async (req: AuthedRequest, res) => {
+    const user = req.user!;
+    const body = req.body ?? {};
+    const tripId = Number(body.tripId);
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+
+    if (rawItems.length === 0) {
+      res.status(400).json({ error: 'Keranjang masih kosong. Tambahkan minimal 1 barang.' });
+      return;
+    }
+
+    const tripRes = await db.query('SELECT * FROM trips WHERE id = $1', [tripId]);
+    const trip = tripRes.rows[0];
+    if (!trip) {
+      res.status(404).json({ error: 'Listing jastip tidak ditemukan.' });
+      return;
+    }
+    if (trip.status !== 'open') {
+      res.status(400).json({ error: 'Open PO / listing ini sudah ditutup.' });
+      return;
+    }
+
+    const allowCustomItems =
+      trip.allow_custom_items === undefined || trip.allow_custom_items === null
+        ? true
+        : Boolean(Number(trip.allow_custom_items));
+    const shippingAddress = String(body.shippingAddress || `${user.city || 'Jakarta'}, Indonesia`).trim();
+    const domesticShippingIdr = Math.max(0, Math.round(Number(body.domesticShippingIdr ?? 22000)));
+    const mode = trip.fulfillment_mode as FulfillmentMode;
+
+    const resolvedItems: Array<{
+      catalogItemId: number | null;
+      itemTitle: string;
+      itemNotes: string;
+      quantity: number;
+      estWeightKg: number;
+      foreignPrice: number;
+    }> = [];
+    const requestedStockByCatalog = new Map<number, number>();
+    let totalBatchKg = 0;
+
+    for (const raw of rawItems) {
+      const quantity = Math.max(1, Math.floor(Number(raw?.quantity || 1)));
+      let itemTitle = String(raw?.itemTitle || '').trim();
+      let estWeightKg = Math.max(0.1, Number(raw?.estWeightKg || 0.5));
+      let foreignPrice = Math.max(1, Number(raw?.foreignPrice || 0));
+      let catalogItemId: number | null = null;
+
+      if (raw?.catalogItemId !== undefined && raw?.catalogItemId !== null && raw?.catalogItemId !== '') {
+        const parsedCatalogId = Number(raw.catalogItemId);
+        const catalogRes = await db.query(
+          'SELECT * FROM trip_catalog_items WHERE id = $1 AND trip_id = $2',
+          [parsedCatalogId, tripId],
+        );
+        const catalogItem = catalogRes.rows[0];
+        if (!catalogItem) {
+          res.status(404).json({ error: 'Item katalog tidak ditemukan pada listing ini.' });
+          return;
+        }
+        const prevRequested = requestedStockByCatalog.get(parsedCatalogId) ?? 0;
+        const nextRequested = prevRequested + quantity;
+        const availableStock = Number(catalogItem.stock_qty);
+        if (availableStock < nextRequested) {
+          res.status(400).json({
+            error:
+              availableStock <= 0
+                ? `Stok ${catalogItem.title} sudah habis.`
+                : `Stok ${catalogItem.title} tidak mencukupi (tersisa ${availableStock}).`,
+          });
+          return;
+        }
+        requestedStockByCatalog.set(parsedCatalogId, nextRequested);
+        catalogItemId = parsedCatalogId;
+        itemTitle = String(catalogItem.title);
+        foreignPrice = Number(catalogItem.foreign_price);
+        estWeightKg = Math.max(0.1, Number(catalogItem.est_weight_kg));
+      } else if (!allowCustomItems) {
+        res.status(400).json({
+          error: 'Listing ini hanya menerima pesanan dari Etalase Jastiper. Silakan pilih produk dari katalog.',
+        });
+        return;
+      }
+
+      if (!itemTitle || foreignPrice <= 0) {
+        res.status(400).json({ error: 'Nama barang dan perkiraan harga wajib diisi.' });
+        return;
+      }
+
+      totalBatchKg += estWeightKg * quantity;
+      resolvedItems.push({
+        catalogItemId,
+        itemTitle,
+        itemNotes: String(raw?.itemNotes || ''),
+        quantity,
+        estWeightKg,
+        foreignPrice,
+      });
+    }
+
+    const remainingKg = Number(trip.baggage_total_kg) - Number(trip.baggage_used_kg);
+    if (Number(totalBatchKg.toFixed(2)) > remainingKg + 0.001) {
+      res.status(400).json({
+        error: `Total berat keranjang (${totalBatchKg.toFixed(1)} kg) melebihi sisa bagasi (${remainingKg.toFixed(1)} kg).`,
+      });
+      return;
+    }
+
+    const checkoutGroupId = `CHK-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+    const createdOrders = [];
+
+    for (let i = 0; i < resolvedItems.length; i++) {
+      const item = resolvedItems[i];
+      const itemDomesticShipping = i === 0 ? domesticShippingIdr : 0;
+      const estimate = calculateOrderEstimate({
+        fulfillmentMode: mode,
+        currencyCode: trip.currency_code as CurrencyCode,
+        foreignPrice: item.foreignPrice,
+        quantity: item.quantity,
+        weightKg: item.estWeightKg,
+        exchangeRateIdr: Number(trip.exchange_rate_idr),
+        feeType: trip.fee_type as 'flat' | 'percent' | 'per_kg',
+        feeValue: Number(trip.fee_value),
+        domesticShippingIdr: itemDomesticShipping,
+      });
+
+      const orderCode = await generateOrderCode(db);
+      const inserted = await db.query<{ id: number }>(
+        `INSERT INTO orders (
+          order_code, fulfillment_mode, client_id, jastiper_id, trip_id, catalog_item_id,
+          item_title, item_notes, quantity, est_weight_kg, currency_code, foreign_price,
+          exchange_rate_idr, item_subtotal_idr, jastip_fee_idr, escrow_fee_idr,
+          domestic_shipping_idr, total_idr, payment_plan, paid_amount_idr, remaining_amount_idr,
+          status, escrow_status, shipping_address, checkout_group_id
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'full',0,$19,'PENDING_CONFIRMATION','UNPAID',$20,$21)
+        RETURNING id`,
+        [
+          orderCode,
+          mode,
+          user.id,
+          Number(trip.jastiper_id),
+          tripId,
+          item.catalogItemId,
+          item.itemTitle,
+          item.itemNotes,
+          item.quantity,
+          item.estWeightKg,
+          estimate.currencyCode,
+          item.foreignPrice,
+          estimate.effectiveExchangeRateIdr,
+          estimate.itemSubtotalIdr,
+          estimate.jastipFeeIdr,
+          estimate.escrowFeeIdr,
+          estimate.domesticShippingIdr,
+          estimate.totalIdr,
+          estimate.totalIdr,
+          shippingAddress,
+          checkoutGroupId,
+        ],
+      );
+
+      const orderId = Number(inserted.rows[0].id);
+      await db.query(
+        `INSERT INTO order_events (order_id, actor_role, event_type, note)
+         VALUES ($1, 'client', 'ORDER_CREATED', $2)`,
+        [
+          orderId,
+          `Titipan gabungan (${checkoutGroupId}) diajukan. Menunggu konfirmasi Jastiper.`,
+        ],
+      );
+
+      const created = (await getOrderWithJoins(db, orderId))!;
+      createdOrders.push(created);
+    }
+
+    const serialized = await serializeOrdersBatch(db, createdOrders);
+    res.status(201).json({ checkoutGroupId, orders: serialized });
   });
 
   router.post('/', requireRole('client'), async (req: AuthedRequest, res) => {

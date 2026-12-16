@@ -132,11 +132,11 @@ describe('ShareTripModal & QR Deep Linking', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('dialog')).toBeTruthy();
-      expect(screen.getByText(/Pilih dari Etalase Jastiper/i)).toBeTruthy();
+      expect(screen.getByRole('heading', { name: /PO Tokyo Ginza & Matcha Uji/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /Kembali ke Jelajah/i })).toBeTruthy();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tutup' }));
+    fireEvent.click(screen.getByRole('button', { name: /Kembali ke Jelajah/i }));
     expect(onClearInitialTrip).toHaveBeenCalledTimes(1);
   });
 });

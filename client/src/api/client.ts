@@ -191,6 +191,24 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  createOrderBatch: (payload: {
+    tripId: number;
+    domesticShippingIdr: number;
+    shippingAddress: string;
+    items: Array<{
+      catalogItemId?: number | null;
+      itemTitle: string;
+      itemNotes?: string;
+      quantity: number;
+      estWeightKg: number;
+      foreignPrice: number;
+    }>;
+  }) =>
+    apiFetch<{ checkoutGroupId: string; orders: Order[] }>('/api/orders/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   confirmOrder: (orderId: number) =>
     apiFetch<{ order: Order }>(`/api/orders/${orderId}/confirm`, { method: 'POST' }),
 

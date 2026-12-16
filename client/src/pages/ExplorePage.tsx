@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import type { Trip, User } from '../types';
 import { TripCard } from '../components/TripCard';
 import { CostCalculator } from '../components/CostCalculator';
-import { TripDetailModal } from '../components/TripDetailModal';
+import { TripStorefrontView } from '../components/TripStorefrontView';
 import { ShareTripModal } from '../components/ShareTripModal';
 import { useLookups } from '../hooks/useLookups';
 
@@ -123,6 +123,35 @@ export function ExplorePage({
       cancelled = true;
     };
   }, [initialTripId, onClearInitialTrip, onNotify]);
+
+  if (selectedTrip) {
+    return (
+      <>
+        <TripStorefrontView
+          trip={selectedTrip}
+          user={user}
+          onBack={() => {
+            setSelectedTrip(null);
+            onClearInitialTrip?.();
+          }}
+          onShare={(t) => setShareTrip(t)}
+          onRequireAuth={onRequireAuth}
+          onGuestCreated={onGuestCreated}
+          onOrderCreated={() => {
+            setSelectedTrip(null);
+            onOrderCreated();
+          }}
+        />
+        {shareTrip && (
+          <ShareTripModal
+            trip={shareTrip}
+            onClose={() => setShareTrip(null)}
+            onNotify={onNotify}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div>
@@ -327,27 +356,6 @@ export function ExplorePage({
           <CostCalculator compact />
         </aside>
       </div>
-
-      {selectedTrip && (
-        <TripDetailModal
-          trip={selectedTrip}
-          user={user}
-          onClose={() => {
-            setSelectedTrip(null);
-            onClearInitialTrip?.();
-          }}
-          onShare={(t) => setShareTrip(t)}
-          onRequireAuth={() => {
-            setSelectedTrip(null);
-            onRequireAuth();
-          }}
-          onGuestCreated={onGuestCreated}
-          onOrderCreated={() => {
-            setSelectedTrip(null);
-            onOrderCreated();
-          }}
-        />
-      )}
 
       {shareTrip && (
         <ShareTripModal

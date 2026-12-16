@@ -126,10 +126,12 @@ export async function initSchema(db: Db): Promise<void> {
       domestic_courier TEXT NOT NULL DEFAULT '',
       tracking_number TEXT NOT NULL DEFAULT '',
       shipping_address TEXT NOT NULL DEFAULT '',
+      checkout_group_id TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`,
     `ALTER TABLE orders ADD COLUMN IF NOT EXISTS catalog_item_id INTEGER REFERENCES trip_catalog_items(id) ON DELETE SET NULL`,
+    `ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout_group_id TEXT NOT NULL DEFAULT ''`,
     `CREATE TABLE IF NOT EXISTS order_events (
       id SERIAL PRIMARY KEY,
       order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

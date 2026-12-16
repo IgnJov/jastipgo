@@ -187,6 +187,7 @@ export interface Order {
   jastiperVerified: boolean;
   tripId: number | null;
   catalogItemId?: number | null;
+  checkoutGroupId?: string;
   destinationCountry: string;
   destinationCity: string;
   airportCode: string;
